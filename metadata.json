@@ -1,0 +1,6 @@
+{
+  "name": "UrbanRoot AI",
+  "description": "Grow Smarter. Live Greener. An India-focused, evidence-backed urban gardening intelligence platform for balconies, terraces, windowsills, and home gardens.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

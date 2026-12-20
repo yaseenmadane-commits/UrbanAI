@@ -1,0 +1,141 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Default Plant Theme: Lush Canopy & Botanical Greenhouse */
+:root,
+[data-plant-theme="canopy"] {
+  --plant-canvas: #ECF3EB;
+  --plant-canvas-deep: #E2ECE1;
+  --plant-surface: #FFFFFF;
+  --plant-surface-tint: #F4F9F3;
+  --plant-border: #C8DCC7;
+  --plant-border-soft: #DCEADF;
+  --plant-ink: #112618;
+  --plant-muted: #435D4B;
+  --plant-primary: #176437;
+  --plant-primary-hover: #114D2A;
+  --plant-accent: #BEF264;
+  --plant-accent-hover: #A3E635;
+  --plant-accent-ink: #0F291A;
+  --plant-sidebar-top: #0E2B1A;
+  --plant-sidebar-bottom: #154227;
+  --plant-sidebar-text: #E2F2E4;
+  --plant-sidebar-muted: #9DC1A8;
+  --plant-leaf-pattern: url("data:image/svg+xml,%3Csvg width='120' height='120' viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23176437' stroke-opacity='0.055' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M22 44 C14 28, 22 12, 38 12 C40 28, 34 40, 22 44 Z'/%3E%3Cpath d='M22 44 L34 18'/%3E%3Cpath d='M86 88 C74 82, 74 62, 92 56 C104 68, 98 84, 86 88 Z'/%3E%3Cpath d='M86 88 L90 62'/%3E%3Cpath d='M20 98 C30 92, 42 94, 46 106 C34 112, 24 108, 20 98 Z'/%3E%3Cpath d='M92 24 C86 16, 92 6, 102 8 C104 16, 100 22, 92 24 Z'/%3E%3Ccircle cx='58' cy='58' r='1.5' fill='%23176437' fill-opacity='0.06' stroke='none'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Alternate Plant Mood: Monsoon Fern & Mist Teal */
+[data-plant-theme="monsoon"] {
+  --plant-canvas: #E6F1EF;
+  --plant-canvas-deep: #D8E8E5;
+  --plant-surface: #FFFFFF;
+  --plant-surface-tint: #F1F8F7;
+  --plant-border: #BED7D3;
+  --plant-border-soft: #D3E6E3;
+  --plant-ink: #0F2524;
+  --plant-muted: #3D5B59;
+  --plant-primary: #0F5C56;
+  --plant-primary-hover: #0B4641;
+  --plant-accent: #99F6E4;
+  --plant-accent-hover: #5EEAD4;
+  --plant-accent-ink: #0B2D2B;
+  --plant-sidebar-top: #0C2626;
+  --plant-sidebar-bottom: #12403E;
+  --plant-sidebar-text: #E0F5F2;
+  --plant-sidebar-muted: #93BEB9;
+  --plant-leaf-pattern: url("data:image/svg+xml,%3Csvg width='120' height='120' viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%230F5C56' stroke-opacity='0.055' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M22 44 C14 28, 22 12, 38 12 C40 28, 34 40, 22 44 Z'/%3E%3Cpath d='M22 44 L34 18'/%3E%3Cpath d='M86 88 C74 82, 74 62, 92 56 C104 68, 98 84, 86 88 Z'/%3E%3Cpath d='M86 88 L90 62'/%3E%3Cpath d='M20 98 C30 92, 42 94, 46 106 C34 112, 24 108, 20 98 Z'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Alternate Plant Mood: Olive Courtyard & Warm Terracotta */
+[data-plant-theme="terracotta"] {
+  --plant-canvas: #F3EFE7;
+  --plant-canvas-deep: #E8E1D4;
+  --plant-surface: #FFFDF9;
+  --plant-surface-tint: #F8F4EC;
+  --plant-border: #D9CDBE;
+  --plant-border-soft: #E8DFD3;
+  --plant-ink: #241F16;
+  --plant-muted: #5C5343;
+  --plant-primary: #3F5A2A;
+  --plant-primary-hover: #2F441E;
+  --plant-accent: #E2875C;
+  --plant-accent-hover: #D47346;
+  --plant-accent-ink: #23130B;
+  --plant-sidebar-top: #26311B;
+  --plant-sidebar-bottom: #384927;
+  --plant-sidebar-text: #F4F0E6;
+  --plant-sidebar-muted: #B9C0AA;
+  --plant-leaf-pattern: url("data:image/svg+xml,%3Csvg width='120' height='120' viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%233F5A2A' stroke-opacity='0.055' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M22 44 C14 28, 22 12, 38 12 C40 28, 34 40, 22 44 Z'/%3E%3Cpath d='M22 44 L34 18'/%3E%3Cpath d='M86 88 C74 82, 74 62, 92 56 C104 68, 98 84, 86 88 Z'/%3E%3Cpath d='M86 88 L90 62'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--plant-canvas);
+    color: var(--plant-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.plant-canvas-bg {
+  background-color: var(--plant-canvas);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 15% 0%, rgba(190, 242, 100, 0.14), transparent 60%),
+    radial-gradient(ellipse 70% 45% at 92% 100%, rgba(23, 100, 55, 0.08), transparent 65%),
+    var(--plant-leaf-pattern);
+  background-repeat: no-repeat, no-repeat, repeat;
+  background-size: auto, auto, 140px 140px;
+}
+
+.plant-sidebar-bg {
+  background: linear-gradient(175deg, var(--plant-sidebar-top) 0%, var(--plant-sidebar-bottom) 100%);
+}
+
+.plant-card {
+  background-color: var(--plant-surface);
+  border: 1px solid var(--plant-border);
+  box-shadow: 0 2px 10px -4px rgba(17, 38, 24, 0.06);
+}
+
+.plant-card-soft {
+  background-color: var(--plant-surface-tint);
+  border: 1px solid var(--plant-border-soft);
+}
+
+/* Subtle botanical scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(23, 100, 55, 0.22);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(23, 100, 55, 0.36);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
