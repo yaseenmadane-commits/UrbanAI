@@ -10,7 +10,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = 3000;
-const MODEL_ID = 'gemini-4-hydrogen';
+const MODEL_CANDIDATES = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -29,39 +29,172 @@ function getAiClient(): GoogleGenAI {
   });
 }
 
+function extractReadableError(rawMessage: string): string {
+  const trimmed = rawMessage.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as { error?: { message?: string }; message?: string };
+      return parsed.error?.message || parsed.message || trimmed;
+    } catch {
+      return trimmed;
+    }
+  }
+  return trimmed;
+}
+
+function isTransientDemandError(error: unknown): boolean {
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    msg.includes('503') ||
+    msg.includes('unavailable') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('temporarily')
+  );
+}
+
+async function callWithModelFallback<T>(
+  runner: (modelId: string) => Promise<T>
+): Promise<T> {
+  let lastError: unknown;
+  for (let i = 0; i < MODEL_CANDIDATES.length; i++) {
+    const modelId = MODEL_CANDIDATES[i];
+    try {
+      return await runner(modelId);
+    } catch (err) {
+      lastError = err;
+      if (isTransientDemandError(err) && i < MODEL_CANDIDATES.length - 1) {
+        await new Promise((r) => setTimeout(r, 350));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastError;
+}
+
 function handleApiError(res: Response, error: unknown, contextLabel: string) {
-  const message =
+  const rawMessage =
     error instanceof Error ? error.message : 'An unexpected server error occurred.';
+  const message = extractReadableError(rawMessage);
   console.error(`[UrbanRoot API Error - ${contextLabel}]:`, error);
 
   const lower = message.toLowerCase();
   if (lower.includes('api_key') || lower.includes('permission_denied') || lower.includes('403')) {
     res.status(403).json({
       error:
-        'Gemini API access could not be authorized. Please verify your GEMINI_API_KEY in Settings > Secrets.',
+        'AI API access could not be authorized. Please verify your GEMINI_API_KEY in Settings > Secrets.',
     });
     return;
   }
-  if (lower.includes('resource_exhausted') || lower.includes('429')) {
+  if (lower.includes('resource_exhausted') || lower.includes('429') || lower.includes('quota')) {
     res.status(429).json({
       error:
-        'Rate limit or quota reached for the Gemini API. Please wait a moment and try again.',
+        'Rate limit or quota reached for the AI service. Please wait a moment and try again.',
+    });
+    return;
+  }
+  if (
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded')
+  ) {
+    res.status(503).json({
+      error:
+        'The AI service is experiencing temporary high demand. Please try again in a few seconds.',
     });
     return;
   }
   res.status(500).json({ error: message });
 }
 
+function safeParseJson<T>(rawText: string | undefined, fallback: T): T {
+  const raw = (rawText ?? '').trim();
+  if (!raw) return fallback;
+  const cleaned = raw
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1)) as T;
+      } catch {
+        return fallback;
+      }
+    }
+    return fallback;
+  }
+}
+
 const CITY_COORDS: Record<string, { lat: number; lon: number; label: string }> = {
   Bengaluru: { lat: 12.9716, lon: 77.5946, label: 'Bengaluru, Karnataka' },
   Mysuru: { lat: 12.2958, lon: 76.6394, label: 'Mysuru, Karnataka' },
+  Mangaluru: { lat: 12.9141, lon: 74.856, label: 'Mangaluru, Karnataka' },
   Mumbai: { lat: 19.076, lon: 72.8777, label: 'Mumbai, Maharashtra' },
   Pune: { lat: 18.5204, lon: 73.8567, label: 'Pune, Maharashtra' },
+  Nagpur: { lat: 21.1458, lon: 79.0882, label: 'Nagpur, Maharashtra' },
   Chennai: { lat: 13.0827, lon: 80.2707, label: 'Chennai, Tamil Nadu' },
+  Coimbatore: { lat: 11.0168, lon: 76.9558, label: 'Coimbatore, Tamil Nadu' },
+  Madurai: { lat: 9.9252, lon: 78.1198, label: 'Madurai, Tamil Nadu' },
   Hyderabad: { lat: 17.385, lon: 78.4867, label: 'Hyderabad, Telangana' },
+  Visakhapatnam: { lat: 17.6868, lon: 83.2185, label: 'Visakhapatnam, Andhra Pradesh' },
+  Kochi: { lat: 9.9312, lon: 76.2673, label: 'Kochi, Kerala' },
+  Thiruvananthapuram: { lat: 8.5241, lon: 76.9366, label: 'Thiruvananthapuram, Kerala' },
   'Delhi NCR': { lat: 28.6139, lon: 77.209, label: 'Delhi NCR' },
+  Jaipur: { lat: 26.9124, lon: 75.7873, label: 'Jaipur, Rajasthan' },
+  Ahmedabad: { lat: 23.0225, lon: 72.5714, label: 'Ahmedabad, Gujarat' },
+  Surat: { lat: 21.1702, lon: 72.8311, label: 'Surat, Gujarat' },
+  Lucknow: { lat: 26.8467, lon: 80.9462, label: 'Lucknow, Uttar Pradesh' },
+  Chandigarh: { lat: 30.7333, lon: 76.7794, label: 'Chandigarh' },
+  Bhopal: { lat: 23.2599, lon: 77.4126, label: 'Bhopal, Madhya Pradesh' },
+  Indore: { lat: 22.7196, lon: 75.8577, label: 'Indore, Madhya Pradesh' },
   Kolkata: { lat: 22.5726, lon: 88.3639, label: 'Kolkata, West Bengal' },
+  Bhubaneswar: { lat: 20.2961, lon: 85.8245, label: 'Bhubaneswar, Odisha' },
+  Guwahati: { lat: 26.1445, lon: 91.7362, label: 'Guwahati, Assam' },
+  Patna: { lat: 25.5941, lon: 85.1376, label: 'Patna, Bihar' },
 };
+
+async function resolveCityCoords(
+  cityName: string
+): Promise<{ lat: number; lon: number; label: string }> {
+  const trimmed = cityName.trim();
+  if (!trimmed) return CITY_COORDS.Bengaluru;
+  const exact = CITY_COORDS[trimmed];
+  if (exact) return exact;
+  const ciMatch = Object.entries(CITY_COORDS).find(
+    ([k]) => k.toLowerCase() === trimmed.toLowerCase()
+  );
+  if (ciMatch) return ciMatch[1];
+
+  try {
+    const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(trimmed)}&count=1&countryCode=IN&format=json`;
+    const geoRes = await fetch(geoUrl, { signal: AbortSignal.timeout(4000) });
+    if (geoRes.ok) {
+      const geoData = (await geoRes.json()) as {
+        results?: Array<{
+          name?: string;
+          admin1?: string;
+          latitude?: number;
+          longitude?: number;
+        }>;
+      };
+      const first = geoData.results?.[0];
+      if (first && typeof first.latitude === 'number' && typeof first.longitude === 'number') {
+        const label = [first.name, first.admin1].filter(Boolean).join(', ') || trimmed;
+        return { lat: first.latitude, lon: first.longitude, label };
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+  return CITY_COORDS.Bengaluru;
+}
 
 function buildGardeningAdvisory(tempC: number, humidity: number, rainMm: number, windKmh: number): string {
   if (rainMm >= 5) {
@@ -99,7 +232,7 @@ async function startServer() {
 
   app.get('/api/weather', async (req: Request, res: Response) => {
     const cityParam = typeof req.query.city === 'string' ? req.query.city : 'Bengaluru';
-    const cityEntry = CITY_COORDS[cityParam] ?? CITY_COORDS.Bengaluru;
+    const cityEntry = await resolveCityCoords(cityParam);
     const fetchedAt = new Date().toISOString();
 
     try {
@@ -253,20 +386,22 @@ async function startServer() {
             ? 'Write the summary in clear Hindi while keeping scientific names and institutional acronyms (ICAR, IIHR, TNAU) clear.'
             : 'Write the summary in concise, plain English.';
 
-      const interaction = await ai.interactions.create({
-        model: MODEL_ID,
-        system_instruction:
-          'You are UrbanRoot AI Government Reference Verifier. Use Google Search to locate authoritative guidance ONLY from Indian agricultural research institutions and open biodiversity registries (icar.org.in, epubs.icar.org.in, iihr.res.in, agritech.tnau.ac.in, kvk.icar.gov.in, gbif.org, indiabiodiversity.org). Summarize strictly what those official pages state. If official Indian institutional pages do not cover a detail (e.g., exact indoor balcony light hours), explicitly state that limitation instead of inventing facts.',
-        input: `Search official Indian government and agricultural research websites (site:icar.org.in OR site:epubs.icar.org.in OR site:iihr.res.in OR site:agritech.tnau.ac.in OR site:kvk.icar.gov.in OR site:gbif.org) for: "${effectiveQuery}".
+      const interaction = await callWithModelFallback((modelId) =>
+        ai.interactions.create({
+          model: modelId,
+          system_instruction:
+            'You are UrbanRoot AI Government Reference Verifier. Use Google Search to locate authoritative guidance ONLY from Indian agricultural research institutions and open biodiversity registries (icar.org.in, epubs.icar.org.in, iihr.res.in, agritech.tnau.ac.in, kvk.icar.gov.in, gbif.org, indiabiodiversity.org). Summarize strictly what those official pages state. If official Indian institutional pages do not cover a detail (e.g., exact indoor balcony light hours), explicitly state that limitation instead of inventing facts.',
+          input: `Search official Indian government and agricultural research websites (site:icar.org.in OR site:epubs.icar.org.in OR site:iihr.res.in OR site:agritech.tnau.ac.in OR site:kvk.icar.gov.in OR site:gbif.org) for: "${effectiveQuery}".
 
 Provide a clear, practical summary covering:
 1. Key cultivation, soil/medium, season, or care facts actually found in those official references (with any recommended Indian varieties like Arka or CO series if mentioned).
 2. Any pest/disease or safety cautions mentioned.
 3. Explicitly note what official sources did NOT confirm (for example, apartment balcony microclimates).
 ${langInstruction}`,
-        tools: [{ type: 'google_search' }],
-        store: false,
-      });
+          tools: [{ type: 'google_search' }],
+          store: false,
+        })
+      );
 
       const answer = (interaction.output_text ?? '').trim();
 
@@ -336,7 +471,7 @@ ${langInstruction}`,
   app.get('/api/gov/species/search', async (req: Request, res: Response) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const offsetRaw = Number(req.query.offset ?? 0);
-    const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? Math.min(Math.floor(offsetRaw), 500) : 0;
+    const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? Math.min(Math.floor(offsetRaw), 20000) : 0;
     const limit = 18;
     const fetchedAt = new Date().toISOString();
 
@@ -350,8 +485,6 @@ ${langInstruction}`,
       });
       if (q) {
         searchParams.set('q', q);
-      } else {
-        searchParams.set('q', 'India');
       }
 
       const apiUrl = `https://api.gbif.org/v1/species/search?${searchParams.toString()}`;
@@ -406,7 +539,7 @@ ${langInstruction}`,
         });
 
       res.json({
-        query: q || 'India',
+        query: q,
         totalCount: payload.count ?? items.length,
         offset: payload.offset ?? offset,
         limit,
@@ -563,48 +696,50 @@ ${langInstruction}`,
             ? 'Write descriptive text in clear Hindi while keeping scientific names, cultivars (Arka/CO/Pusa), and institutional acronyms clear.'
             : 'Write concise, practical plain English.';
 
-      const interaction = await ai.interactions.create({
-        model: MODEL_ID,
-        system_instruction:
-          'You are UrbanRoot AI Official Plant Dossier Builder. Use Google Search to gather every verified horticultural detail available on official Indian government and agricultural research websites (icar.org.in, epubs.icar.org.in, iihr.res.in, agritech.tnau.ac.in, kvk.icar.gov.in, gbif.org, indiabiodiversity.org). Do not fabricate cultivars, yields, or medical claims. If a field is not confirmed on official pages, explicitly write "Not confirmed in indexed official references" inside that field or list it in whatIsNotConfirmed. Return valid JSON matching the requested schema.',
-        input: `Compile a complete plant cultivation dossier for: "${target}".
+      const interaction = await callWithModelFallback((modelId) =>
+        ai.interactions.create({
+          model: modelId,
+          system_instruction:
+            'You are UrbanRoot AI Official Plant Dossier Builder. Use Google Search to gather every verified horticultural detail available on official Indian government and agricultural research websites (icar.org.in, epubs.icar.org.in, iihr.res.in, agritech.tnau.ac.in, kvk.icar.gov.in, gbif.org, indiabiodiversity.org). Do not fabricate cultivars, yields, or medical claims. If a field is not confirmed on official pages, explicitly write "Not confirmed in indexed official references" inside that field or list it in whatIsNotConfirmed. Return valid JSON matching the requested schema.',
+          input: `Compile a complete plant cultivation dossier for: "${target}".
 Search ONLY official Indian agricultural and biodiversity sources (site:icar.org.in OR site:epubs.icar.org.in OR site:iihr.res.in OR site:agritech.tnau.ac.in OR site:kvk.icar.gov.in OR site:gbif.org).
 ${langInstruction}
 
 Include every detail available: common name, scientific name, family, regional names (Kannada/Hindi/Tamil if documented), category (herb/vegetable/fruit/flower/ornamental/climber/tree), summary, suitable urban spaces, recommended Indian varieties (e.g., Arka / CO / Pusa series), climate and sowing season, sunlight hours, water and irrigation guidance, soil/potting mix and pH, container/pot size, spacing, propagation method, feeding/manuring schedule, pruning and harvest notes, common pests/diseases with safe IPM practices, culinary/ornamental/ecological/cultural uses, toxicity/safety precautions, and whatIsNotConfirmed (explicitly stating any gaps on official sites such as apartment balcony microclimate specifics).`,
-        tools: [{ type: 'google_search' }],
-        store: false,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              commonName: { type: 'string' },
-              scientificName: { type: 'string' },
-              family: { type: 'string' },
-              regionalNames: { type: 'string' },
-              category: { type: 'string' },
-              summary: { type: 'string' },
-              suitableSpaces: { type: 'string' },
-              recommendedVarieties: { type: 'array', items: { type: 'string' } },
-              climateAndSeason: { type: 'string' },
-              sunlightGuidance: { type: 'string' },
-              waterAndIrrigation: { type: 'string' },
-              soilAndPh: { type: 'string' },
-              potSizeAndSpacing: { type: 'string' },
-              propagation: { type: 'string' },
-              feedingSchedule: { type: 'string' },
-              pruningAndHarvest: { type: 'string' },
-              pestsAndSafeIpm: { type: 'string' },
-              usesAndBenefits: { type: 'string' },
-              precautionsAndToxicity: { type: 'string' },
-              whatIsNotConfirmed: { type: 'string' },
+          tools: [{ type: 'google_search' }],
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                commonName: { type: 'string' },
+                scientificName: { type: 'string' },
+                family: { type: 'string' },
+                regionalNames: { type: 'string' },
+                category: { type: 'string' },
+                summary: { type: 'string' },
+                suitableSpaces: { type: 'string' },
+                recommendedVarieties: { type: 'array', items: { type: 'string' } },
+                climateAndSeason: { type: 'string' },
+                sunlightGuidance: { type: 'string' },
+                waterAndIrrigation: { type: 'string' },
+                soilAndPh: { type: 'string' },
+                potSizeAndSpacing: { type: 'string' },
+                propagation: { type: 'string' },
+                feedingSchedule: { type: 'string' },
+                pruningAndHarvest: { type: 'string' },
+                pestsAndSafeIpm: { type: 'string' },
+                usesAndBenefits: { type: 'string' },
+                precautionsAndToxicity: { type: 'string' },
+                whatIsNotConfirmed: { type: 'string' },
+              },
+              required: ['commonName', 'scientificName', 'summary'],
             },
-            required: ['commonName', 'scientificName', 'summary'],
           },
-        },
-      });
+        })
+      );
 
       const rawText = (interaction.output_text ?? '{}').trim();
       let dossier: Record<string, unknown>;
@@ -721,47 +856,54 @@ Task:
 6. ${langInstruction}
 `;
 
-      const response = await ai.models.generateContent({
-        model: MODEL_ID,
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'You are UrbanRoot AI, a transparent, evidence-backed urban gardening planner for India. Follow the Zero-Guessing Principle: separate verified facts from uncertainty, cite the provided knowledge base sources, and never make exaggerated medical or air-purifying claims.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              summary: { type: Type.STRING },
-              honestyCheck: { type: Type.STRING },
-              followUpQuestions: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              comboSuggestion: {
-                type: Type.OBJECT,
-                properties: {
-                  title: { type: Type.STRING },
-                  plantIds: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  whyItWorks: { type: Type.STRING },
+      const response = await callWithModelFallback((modelId) =>
+        ai.models.generateContent({
+          model: modelId,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are UrbanRoot AI, a transparent, evidence-backed urban gardening planner for India. Follow the Zero-Guessing Principle: separate verified facts from uncertainty, cite the provided knowledge base sources, and never make exaggerated medical or air-purifying claims.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                summary: { type: Type.STRING },
+                honestyCheck: { type: Type.STRING },
+                followUpQuestions: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
                 },
-              },
-              plantNotes: {
-                type: Type.ARRAY,
-                items: {
+                comboSuggestion: {
                   type: Type.OBJECT,
                   properties: {
-                    plantId: { type: Type.STRING },
-                    tailoredReason: { type: Type.STRING },
-                    firstWeekTip: { type: Type.STRING },
+                    title: { type: Type.STRING },
+                    plantIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    whyItWorks: { type: Type.STRING },
+                  },
+                },
+                plantNotes: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      plantId: { type: Type.STRING },
+                      tailoredReason: { type: Type.STRING },
+                      firstWeekTip: { type: Type.STRING },
+                    },
                   },
                 },
               },
             },
           },
-        },
-      });
+        })
+      );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = safeParseJson(response.text, {
+        summary: 'Recommendations prepared from verified horticultural profiles.',
+        honestyCheck: 'Verify daily sunlight hours and container drainage directly on site.',
+        followUpQuestions: [],
+        plantNotes: [],
+      });
       res.json(parsed);
     } catch (error) {
       handleApiError(res, error, 'recommend');
@@ -814,44 +956,51 @@ Rules:
 - ${langInstruction}`,
       });
 
-      const response = await ai.models.generateContent({
-        model: MODEL_ID,
-        contents: { parts },
-        config: {
-          systemInstruction:
-            'You are UrbanRoot AI Plant Identifier. Never fabricate certainty from unclear photos. Return calibrated candidate possibilities and explain distinguishing botanical features.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              imageClarity: { type: Type.STRING },
-              needsBetterPhoto: { type: Type.BOOLEAN },
-              photoRequestPrompt: { type: Type.STRING },
-              suitabilityReminder: { type: Type.STRING },
-              candidates: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    commonName: { type: Type.STRING },
-                    scientificName: { type: Type.STRING },
-                    catalogId: { type: Type.STRING },
-                    confidenceLabel: { type: Type.STRING },
-                    confidencePercent: { type: Type.NUMBER },
-                    visualClues: {
-                      type: Type.ARRAY,
-                      items: { type: Type.STRING },
+      const response = await callWithModelFallback((modelId) =>
+        ai.models.generateContent({
+          model: modelId,
+          contents: { parts },
+          config: {
+            systemInstruction:
+              'You are UrbanRoot AI Plant Identifier. Never fabricate certainty from unclear photos. Return calibrated candidate possibilities and explain distinguishing botanical features.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                imageClarity: { type: Type.STRING },
+                needsBetterPhoto: { type: Type.BOOLEAN },
+                photoRequestPrompt: { type: Type.STRING },
+                suitabilityReminder: { type: Type.STRING },
+                candidates: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      commonName: { type: Type.STRING },
+                      scientificName: { type: Type.STRING },
+                      catalogId: { type: Type.STRING },
+                      confidenceLabel: { type: Type.STRING },
+                      confidencePercent: { type: Type.NUMBER },
+                      visualClues: {
+                        type: Type.ARRAY,
+                        items: { type: Type.STRING },
+                      },
+                      shortOverview: { type: Type.STRING },
                     },
-                    shortOverview: { type: Type.STRING },
                   },
                 },
               },
             },
           },
-        },
-      });
+        })
+      );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = safeParseJson(response.text, {
+        imageClarity: 'Unable to parse structured identification output.',
+        needsBetterPhoto: true,
+        photoRequestPrompt: 'Please provide a clearer daylight photo of the leaves, stem, or flower.',
+        candidates: [],
+      });
       res.json(parsed);
     } catch (error) {
       handleApiError(res, error, 'identify');
@@ -909,45 +1058,52 @@ Strict safety and honesty rules:
 - ${langInstruction}`,
       });
 
-      const response = await ai.models.generateContent({
-        model: MODEL_ID,
-        contents: { parts },
-        config: {
-          systemInstruction:
-            'You are UrbanRoot AI Plant Doctor. You provide cautious, safety-first plant health triage. You never issue definitive diagnoses or unvetted chemical prescriptions.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              clarityAssessment: { type: Type.STRING },
-              additionalInfoNeeded: { type: Type.STRING },
-              possibleCauses: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    causeTitle: { type: Type.STRING },
-                    likelihood: { type: Type.STRING },
-                    explanation: { type: Type.STRING },
+      const response = await callWithModelFallback((modelId) =>
+        ai.models.generateContent({
+          model: modelId,
+          contents: { parts },
+          config: {
+            systemInstruction:
+              'You are UrbanRoot AI Plant Doctor. You provide cautious, safety-first plant health triage. You never issue definitive diagnoses or unvetted chemical prescriptions.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                clarityAssessment: { type: Type.STRING },
+                additionalInfoNeeded: { type: Type.STRING },
+                possibleCauses: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      causeTitle: { type: Type.STRING },
+                      likelihood: { type: Type.STRING },
+                      explanation: { type: Type.STRING },
+                    },
                   },
                 },
+                safeFirstChecks: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
+                gentleCareSteps: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
+                safetyNote: { type: Type.STRING },
+                whenToSeekExpert: { type: Type.STRING },
               },
-              safeFirstChecks: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              gentleCareSteps: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              safetyNote: { type: Type.STRING },
-              whenToSeekExpert: { type: Type.STRING },
             },
           },
-        },
-      });
+        })
+      );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = safeParseJson(response.text, {
+        clarityAssessment: 'Unable to parse structured assessment.',
+        possibleCauses: [],
+        safeFirstChecks: ['Check topsoil moisture 2–3 cm deep and verify bottom drainage holes.'],
+        gentleCareSteps: [],
+      });
       res.json(parsed);
     } catch (error) {
       handleApiError(res, error, 'plant-doctor');
@@ -998,39 +1154,44 @@ Rules:
 - ${langInstruction}`,
       });
 
-      const response = await ai.models.generateContent({
-        model: MODEL_ID,
-        contents: { parts },
-        config: {
-          systemInstruction:
-            'You are UrbanRoot AI Space-to-Garden Planner. Suggest safe, realistic balcony, terrace, windowsill, or indoor layouts without exaggerating photo measurement precision.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              layoutSummary: { type: Type.STRING },
-              verticalGardenAssessment: { type: Type.STRING },
-              recommendedPotSizes: { type: Type.STRING },
-              estimatedCapacityNote: { type: Type.STRING },
-              measurementDisclaimer: { type: Type.STRING },
-              suggestedZones: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    zone: { type: Type.STRING },
-                    plantId: { type: Type.STRING },
-                    potSize: { type: Type.STRING },
-                    placementReason: { type: Type.STRING },
+      const response = await callWithModelFallback((modelId) =>
+        ai.models.generateContent({
+          model: modelId,
+          contents: { parts },
+          config: {
+            systemInstruction:
+              'You are UrbanRoot AI Space-to-Garden Planner. Suggest safe, realistic balcony, terrace, windowsill, or indoor layouts without exaggerating photo measurement precision.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                layoutSummary: { type: Type.STRING },
+                verticalGardenAssessment: { type: Type.STRING },
+                recommendedPotSizes: { type: Type.STRING },
+                estimatedCapacityNote: { type: Type.STRING },
+                measurementDisclaimer: { type: Type.STRING },
+                suggestedZones: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      zone: { type: Type.STRING },
+                      plantId: { type: Type.STRING },
+                      potSize: { type: Type.STRING },
+                      placementReason: { type: Type.STRING },
+                    },
                   },
                 },
               },
             },
           },
-        },
-      });
+        })
+      );
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = safeParseJson(response.text, {
+        layoutSummary: 'Could not structure layout zones cleanly; verify sun hours and railing capacity manually.',
+        suggestedZones: [],
+      });
       res.json(parsed);
     } catch (error) {
       handleApiError(res, error, 'analyze-space');
@@ -1086,14 +1247,16 @@ Instructions:
 - ${langInstruction}
 `;
 
-      const response = await ai.models.generateContent({
-        model: MODEL_ID,
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'You are the UrbanRoot AI Gardening Assistant. Be concise, practical, evidence-backed, and honest when data is incomplete.',
-        },
-      });
+      const response = await callWithModelFallback((modelId) =>
+        ai.models.generateContent({
+          model: modelId,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are the UrbanRoot AI Gardening Assistant. Be concise, practical, evidence-backed, and honest when data is incomplete.',
+          },
+        })
+      );
 
       res.json({ answer: (response.text ?? '').trim() });
     } catch (error) {

@@ -23,6 +23,7 @@ import type {
   WaterAccess,
 } from '../types/urbanroot';
 import { VERIFIED_PLANTS, evaluatePlantForSpace } from '../data/plants';
+import { getCurrentIndianSeason } from '../utils/gardenStore';
 import { PlantIllustration } from './PlantIllustration';
 
 import type { StarterKit } from '../data/genzPacks';
@@ -32,6 +33,8 @@ interface RecommenderViewProps {
   spaces: GardenSpace[];
   city: string;
   language: LanguageCode;
+  maintenanceMinutesDefault?: number;
+  hasPetsDefault?: boolean;
   activeStarterKit?: StarterKit | null;
   onOpenPlant: (plant: PlantRecord) => void;
 }
@@ -56,6 +59,8 @@ export function RecommenderView({
   spaces,
   city,
   language,
+  maintenanceMinutesDefault,
+  hasPetsDefault,
   activeStarterKit,
   onOpenPlant,
 }: RecommenderViewProps) {
@@ -76,12 +81,14 @@ export function RecommenderView({
   const [waterAccess, setWaterAccess] = useState<WaterAccess>(
     initialSpace?.waterAccess ?? 'high'
   );
-  const [season, setSeason] = useState<IndianSeason>('winter');
+  const [season, setSeason] = useState<IndianSeason>(() => getCurrentIndianSeason());
   const [goal, setGoal] = useState<string>(
     activeStarterKit?.goalText ?? 'Flowers & Fresh Herbs'
   );
-  const [maintenanceMinutes, setMaintenanceMinutes] = useState<number>(45);
-  const [hasPets, setHasPets] = useState<boolean>(false);
+  const [maintenanceMinutes, setMaintenanceMinutes] = useState<number>(
+    maintenanceMinutesDefault ?? 45
+  );
+  const [hasPets, setHasPets] = useState<boolean>(hasPetsDefault ?? false);
 
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -179,7 +186,7 @@ export function RecommenderView({
       <div>
         <h1 className="text-2xl font-semibold text-[#132217]">Find Your Perfect Plant</h1>
         <p className="text-sm text-[#4A5D50] mt-1">
-          Tell us about your space — verified horticultural rules filter candidates first, and Gemini explains trade-offs honestly.
+          Tell us about your space — verified horticultural rules filter candidates first, and evidence-backed AI explains trade-offs honestly.
         </p>
         <div className="flex flex-wrap items-center gap-2 mt-3">
           {URBAN_STARTER_KITS.map((kit) => (

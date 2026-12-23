@@ -20,12 +20,15 @@ import type {
   PlantRecord,
   SpaceType,
   SunlightLevel,
+  UserProfile,
 } from '../types/urbanroot';
 import { VERIFIED_PLANTS, evaluatePlantForSpace } from '../data/plants';
+import { getCurrentIndianSeason } from '../utils/gardenStore';
 import { PlantIllustration } from './PlantIllustration';
 import { GovDossierModal } from './GovDossierModal';
 
 interface DiscoverViewProps {
+  profile: UserProfile;
   spaces: GardenSpace[];
   activeSpaceId: string;
   onSelectSpace: (spaceId: string) => void;
@@ -60,6 +63,7 @@ const QUICK_REGISTRY_SEARCHES = [
 ];
 
 export function DiscoverView({
+  profile,
   spaces,
   activeSpaceId,
   onSelectSpace,
@@ -113,8 +117,10 @@ export function DiscoverView({
 
   const comparedPlants = VERIFIED_PLANTS.filter((p) => compareIds.includes(p.id));
 
+  const currentSeason = getCurrentIndianSeason();
+
   const runRegistrySearch = async (overrideQuery?: string, offset = 0) => {
-    const q = (overrideQuery ?? regQuery).trim() || 'India';
+    const q = (overrideQuery ?? regQuery).trim();
     if (overrideQuery !== undefined) setRegQuery(overrideQuery);
     setRegLoading(true);
     setRegError(null);
@@ -135,7 +141,7 @@ export function DiscoverView({
   };
 
   useEffect(() => {
-    void runRegistrySearch('India', 0);
+    void runRegistrySearch('', 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -160,7 +166,11 @@ export function DiscoverView({
       const govPromise = fetch('/api/ai/gov-dossier', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plantName, scientificName }),
+        body: JSON.stringify({
+          plantName,
+          scientificName,
+          language: profile.language,
+        }),
       }).then(async (res) => {
         const data = (await res.json()) as GovDossierResponse & { error?: string };
         if (!res.ok) {
@@ -202,7 +212,7 @@ export function DiscoverView({
             onClick={() => {
               setSourceMode('registry');
               if (!regResponse && !regLoading) {
-                void runRegistrySearch('India', 0);
+                void runRegistrySearch('', 0);
               }
             }}
             className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
@@ -437,7 +447,14 @@ export function DiscoverView({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {filtered.map((plant) => {
                 const match = activeSpace
-                  ? evaluatePlantForSpace(plant, activeSpace, 'winter', [], false, 45)
+                  ? evaluatePlantForSpace(
+                      plant,
+                      activeSpace,
+                      currentSeason,
+                      profile.goals,
+                      profile.hasPetsOrChildren,
+                      profile.maintenanceMinutesPerWeek
+                    )
                   : null;
                 const isCompared = compareIds.includes(plant.id);
 
@@ -517,9 +534,9 @@ export function DiscoverView({
                         <button
                           type="button"
                           onClick={() => onOpenPlant(plant)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[var(--plant-primary)] hover:bg-[var(--plant-canvas-deep)] rounded-lg transition-colors"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[var(--plant-primary)] hover:bg-[var(--plant-canvas-deep)] rounded-lg transition-colors whitespace-nowrap"
                         >
-                          Details <ArrowUpRight className="w-3.5 h-3.5" />
+                          Blueprint <ArrowUpRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
@@ -539,7 +556,7 @@ export function DiscoverView({
                 Live Open Plantae Registry (GBIF API + ICAR / IIHR / TNAU Dossiers)
               </h2>
               <p className="text-xs text-[var(--plant-muted)] leading-relaxed">
-                Search across <strong>350,000+ accepted plant species</strong> via the live open GBIF Species Search API, then click <strong>Load Full Govt. Dossier</strong> on any plant to pull cultivars, soil mix, sunlight, watering, pests, and source citations live from indexed ICAR, IIHR, TNAU, and KVK pages.
+                Search across <strong>440,000+ accepted plant species worldwide</strong> via the live open GBIF Species Search API, then click <strong>Load Full Govt. Dossier</strong> on any plant to pull cultivars, soil mix, sunlight, watering, pests, and source citations live from indexed ICAR, IIHR, TNAU, and KVK pages.
               </p>
             </div>
 
@@ -604,7 +621,11 @@ export function DiscoverView({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--plant-muted)]">
                 <span>
-                  Query: <strong className="text-[var(--plant-ink)]">“{regResponse.query}”</strong> ·{' '}
+                  Scope:{' '}
+                  <strong className="text-[var(--plant-ink)]">
+                    {regResponse.query ? `“${regResponse.query}”` : 'All Accepted Plantae Species (Global)'}
+                  </strong>{' '}
+                  ·{' '}
                   <span className="font-mono tabular-nums">
                     {regResponse.totalCount.toLocaleString()}
                   </span>{' '}
@@ -683,7 +704,7 @@ export function DiscoverView({
               <div className="flex items-center justify-between pt-2">
                 <button
                   type="button"
-                  disabled={regResponse.offset <= 0}
+                  disabled={regLoading || regResponse.offset <= 0}
                   onClick={() =>
                     void runRegistrySearch(
                       regResponse.query,
@@ -696,7 +717,7 @@ export function DiscoverView({
                 </button>
                 <button
                   type="button"
-                  disabled={regResponse.endOfRecords}
+                  disabled={regLoading || regResponse.endOfRecords}
                   onClick={() =>
                     void runRegistrySearch(
                       regResponse.query,

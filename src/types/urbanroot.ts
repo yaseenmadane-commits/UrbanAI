@@ -119,6 +119,7 @@ export interface UserPlant {
   potSize: string;
   notes: string;
   lastWatered?: string;
+  customSpecies?: PlantRecord;
 }
 
 export interface CareTask {

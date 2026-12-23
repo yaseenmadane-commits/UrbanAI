@@ -311,9 +311,15 @@ export function PlantDoctorView({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<DoctorResult | null>(null);
 
-  const selectedPlant = userPlants.find((p) => p.id === selectedPlantId);
+  const activeUserPlants = userPlants.filter((p) => p.status !== 'removed');
+  const effectiveSelectedId =
+    selectedPlantId === 'other' || activeUserPlants.some((p) => p.id === selectedPlantId)
+      ? selectedPlantId
+      : (activeUserPlants[0]?.id ?? 'other');
+
+  const selectedPlant = activeUserPlants.find((p) => p.id === effectiveSelectedId);
   const species = selectedPlant
-    ? VERIFIED_PLANTS.find((v) => v.id === selectedPlant.plantId)
+    ? (VERIFIED_PLANTS.find((v) => v.id === selectedPlant.plantId) ?? selectedPlant.customSpecies)
     : undefined;
 
   const handleFile = (e: ChangeEvent<HTMLInputElement>) => {
@@ -341,7 +347,9 @@ export function PlantDoctorView({
         body: JSON.stringify({
           imageBase64: base64 ?? undefined,
           mimeType: mimeType ?? undefined,
-          plantName: species ? `${selectedPlant?.nickname} (${species.commonName})` : 'Garden Plant',
+          plantName: selectedPlant
+            ? `${selectedPlant.nickname}${species ? ` (${species.commonName})` : ''}`
+            : 'Garden Plant',
           symptoms,
           careHistory,
           weatherSummary: weather
@@ -376,17 +384,15 @@ export function PlantDoctorView({
               Select Saved Plant
             </label>
             <select
-              value={selectedPlantId}
+              value={effectiveSelectedId}
               onChange={(e) => setSelectedPlantId(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-[#D5DFD5] rounded-xl bg-white"
             >
-              {userPlants
-                .filter((p) => p.status !== 'removed')
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nickname} ({p.potSize})
-                  </option>
-                ))}
+              {activeUserPlants.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nickname} ({p.potSize})
+                </option>
+              ))}
               <option value="other">Another plant not saved yet</option>
             </select>
           </div>

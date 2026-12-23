@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import {
   Plus,
@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Camera,
   FileText,
+  Sprout,
 } from 'lucide-react';
 import type {
   GardenSpace,
@@ -29,6 +30,7 @@ interface SpacePlannerViewProps {
   language: LanguageCode;
   onAddSpace: (space: GardenSpace) => void;
   onUpdateSpace: (space: GardenSpace) => void;
+  onDeleteSpace?: (spaceId: string) => void;
 }
 
 interface AiSpacePlan {
@@ -57,6 +59,7 @@ export function SpacePlannerView({
   language,
   onAddSpace,
   onUpdateSpace,
+  onDeleteSpace,
 }: SpacePlannerViewProps) {
   const [selectedId, setSelectedId] = useState(spaces[0]?.id ?? '');
   const activeSpace = spaces.find((s) => s.id === selectedId) ?? spaces[0];
@@ -83,6 +86,10 @@ export function SpacePlannerView({
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiPlan, setAiPlan] = useState<AiSpacePlan | null>(null);
   const [appliedBanner, setAppliedBanner] = useState(false);
+
+  useEffect(() => {
+    setSpaceNotes(activeSpace?.notes ?? '');
+  }, [activeSpace?.id]);
 
   const handleCreateSpace = () => {
     if (!newName.trim()) return;
@@ -148,6 +155,9 @@ export function SpacePlannerView({
 
   const handleAnalyzeSpace = async () => {
     if (!activeSpace) return;
+    if (spaceNotes !== activeSpace.notes) {
+      onUpdateSpace({ ...activeSpace, notes: spaceNotes });
+    }
     setAiLoading(true);
     setAiError(null);
     try {
@@ -157,7 +167,7 @@ export function SpacePlannerView({
         body: JSON.stringify({
           imageBase64: photoBase64 ?? undefined,
           mimeType: photoMime ?? undefined,
-          spaceDetails: { ...activeSpace, notes: spaceNotes || activeSpace.notes },
+          spaceDetails: { ...activeSpace, notes: spaceNotes },
           catalogSummary: VERIFIED_PLANTS.map((p) => ({
             id: p.id,
             commonName: p.commonName,
@@ -418,6 +428,11 @@ export function SpacePlannerView({
                   rows={5}
                   value={spaceNotes}
                   onChange={(e) => setSpaceNotes(e.target.value)}
+                  onBlur={() => {
+                    if (activeSpace && spaceNotes !== activeSpace.notes) {
+                      onUpdateSpace({ ...activeSpace, notes: spaceNotes });
+                    }
+                  }}
                   placeholder="e.g., East balcony, 2.4 m long railing, morning sun until 11:30 AM..."
                   className="w-full px-3 py-2.5 text-sm border border-[#D5DFD5] rounded-xl"
                 />
@@ -501,6 +516,15 @@ export function SpacePlannerView({
                   <Check className="w-3.5 h-3.5" /> Layout updated
                 </span>
               )}
+              {onDeleteSpace && spaces.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteSpace(activeSpace.id)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#6B7D70] hover:text-[#B91C1C]"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Delete Space
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -530,11 +554,13 @@ export function SpacePlannerView({
                               key={slot.id}
                               className="flex items-center gap-2.5 bg-white border border-[#E2ECE2] rounded-xl p-2.5"
                             >
-                              {plant && (
-                                <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0">
+                              <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 bg-[#F4F8F4] flex items-center justify-center">
+                                {plant ? (
                                   <PlantIllustration illustrationKey={plant.illustrationKey} />
-                                </div>
-                              )}
+                                ) : (
+                                  <Sprout className="w-4 h-4 text-[#176437]" />
+                                )}
+                              </div>
                               <div className="flex-1 min-w-0">
                                 <p className="text-xs font-semibold text-[#132217] truncate">
                                   {plant?.commonName ?? slot.plantId}

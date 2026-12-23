@@ -39,7 +39,7 @@ export function AssistantDrawer({
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'assistant',
-      text: `Hello ${profile.name}. Ask me about your saved ${spaces.map((s) => s.name).join(' or ')} spaces, plant care checks, or container sizes. I ground every factual answer in UrbanRoot’s verified plant records and tell you when light or space details are missing.`,
+      text: `Welcome to UrbanRoot Garden Assistant. Ask me about your saved ${spaces.map((s) => s.name).join(' or ') || 'garden'} spaces, plant care checks, or container sizes. I ground every factual answer in UrbanRoot’s verified plant records and tell you when light or space details are missing.`,
     },
   ]);
   const [input, setInput] = useState('');
@@ -76,12 +76,18 @@ export function AssistantDrawer({
               estimatedHours: s.estimatedHours,
               waterAccess: s.waterAccess,
             })),
-            savedPlants: userPlants.map((up) => ({
-              nickname: up.nickname,
-              speciesId: up.plantId,
-              status: up.status,
-              potSize: up.potSize,
-            })),
+            savedPlants: userPlants.map((up) => {
+              const species =
+                VERIFIED_PLANTS.find((vp) => vp.id === up.plantId) ?? up.customSpecies;
+              return {
+                nickname: up.nickname,
+                speciesId: up.plantId,
+                commonName: species?.commonName,
+                scientificName: species?.scientificName,
+                status: up.status,
+                potSize: up.potSize,
+              };
+            }),
           },
           knowledgeBaseSummary: VERIFIED_PLANTS.map((p) => ({
             id: p.id,

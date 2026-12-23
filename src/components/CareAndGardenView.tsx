@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Share2,
   Check,
+  Trash2,
 } from 'lucide-react';
 import type {
   CareTask,
@@ -21,20 +22,55 @@ import type {
   PlantRecord,
   PlantStatus,
   UserPlant,
+  WeatherContext,
 } from '../types/urbanroot';
 import { VERIFIED_PLANTS } from '../data/plants';
+import { todayIso } from '../utils/gardenStore';
+import { generateDailyGardenBriefing } from '../utils/plantBlueprint';
 import { PlantIllustration } from './PlantIllustration';
 import { BalconyHeroIllustration } from './BalconyHeroBanner';
 
-const WEEK_DAYS = [
-  { day: 'Sun', num: '06', iso: '2026-12-06' },
-  { day: 'Mon', num: '07', iso: '2026-12-07' },
-  { day: 'Tue', num: '08', iso: '2026-12-08' },
-  { day: 'Wed', num: '09', iso: '2026-12-09' },
-  { day: 'Thu', num: '10', iso: '2026-12-10' },
-  { day: 'Fri', num: '11', iso: '2026-12-11' },
-  { day: 'Sat', num: '12', iso: '2026-12-12' },
+interface WeekDayItem {
+  day: string;
+  num: string;
+  iso: string;
+  monthLabel: string;
+}
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
+
+function getWeekDays(weekOffset: number): WeekDayItem[] {
+  const now = new Date();
+  const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + weekOffset * 7);
+  const items: WeekDayItem[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    items.push({
+      day: DAY_NAMES[d.getDay()],
+      num: day,
+      iso: `${y}-${m}-${day}`,
+      monthLabel: `${MONTH_NAMES[d.getMonth()]} ${y}`,
+    });
+  }
+  return items;
+}
 
 export function CareCalendarView({
   tasks,
@@ -53,13 +89,25 @@ export function CareCalendarView({
   onDismissTask: (id: string) => void;
   onAddTask: (task: CareTask) => void;
 }) {
+  const [weekOffset, setWeekOffset] = useState(0);
   const [selectedIso, setSelectedIso] = useState<string>('all');
   const [filter, setFilter] = useState<'open' | 'completed' | 'all'>('all');
   const [showNew, setShowNew] = useState(false);
   const [newPlantId, setNewPlantId] = useState(userPlants[0]?.id ?? '');
   const [newTitle, setNewTitle] = useState('');
   const [newType, setNewType] = useState<CareTask['type']>('water');
-  const [newDate, setNewDate] = useState('2026-12-07');
+  const [newDate, setNewDate] = useState(() => todayIso());
+
+  const weekDays = getWeekDays(weekOffset);
+  const firstMonth = weekDays[0]?.monthLabel ?? '';
+  const lastMonth = weekDays[6]?.monthLabel ?? '';
+  const headerMonthLabel =
+    firstMonth === lastMonth ? firstMonth : `${firstMonth.split(' ')[0]} – ${lastMonth}`;
+  const today = todayIso();
+
+  const effectivePlantId = userPlants.some((p) => p.id === newPlantId)
+    ? newPlantId
+    : (userPlants[0]?.id ?? '');
 
   const filtered = tasks.filter((t) => {
     if (t.dismissed && filter !== 'all') return false;
@@ -70,12 +118,12 @@ export function CareCalendarView({
   });
 
   const handleCreate = () => {
-    if (!newTitle.trim() || !newPlantId) return;
-    const up = userPlants.find((p) => p.id === newPlantId);
+    if (!newTitle.trim() || !effectivePlantId) return;
+    const up = userPlants.find((p) => p.id === effectivePlantId);
     const sp = spaces.find((s) => s.id === up?.spaceId);
     onAddTask({
       id: `t-${Date.now()}`,
-      userPlantId: newPlantId,
+      userPlantId: effectivePlantId,
       plantName: up?.nickname ?? 'Plant',
       spaceName: sp?.name ?? 'Garden',
       title: newTitle.trim(),
@@ -113,52 +161,75 @@ export function CareCalendarView({
         <div className="flex items-center justify-between">
           <button
             type="button"
-            onClick={() => setSelectedIso('all')}
+            onClick={() => {
+              setWeekOffset((w) => w - 1);
+              setSelectedIso('all');
+            }}
             className="p-1.5 rounded-lg text-[#4A5D50] hover:bg-[#F3F7F3]"
-            aria-label="Show all dates"
+            aria-label="Previous week"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
           <div className="flex items-center gap-3">
-            <h2 className="text-base font-semibold text-[#132217]">December 2026</h2>
-            {selectedIso !== 'all' && (
+            <h2 className="text-base font-semibold text-[#132217]">{headerMonthLabel}</h2>
+            {(selectedIso !== 'all' || weekOffset !== 0) && (
               <button
                 type="button"
-                onClick={() => setSelectedIso('all')}
+                onClick={() => {
+                  setWeekOffset(0);
+                  setSelectedIso('all');
+                }}
                 className="text-xs font-medium text-[#176437] hover:underline"
               >
-                Show full week
+                {selectedIso !== 'all' ? 'Show all tasks' : 'Current week'}
               </button>
             )}
           </div>
           <button
             type="button"
-            onClick={() => setSelectedIso('2026-12-09')}
+            onClick={() => {
+              setWeekOffset((w) => w + 1);
+              setSelectedIso('all');
+            }}
             className="p-1.5 rounded-lg text-[#4A5D50] hover:bg-[#F3F7F3]"
-            aria-label="Jump ahead"
+            aria-label="Next week"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
         <div className="grid grid-cols-7 gap-2">
-          {WEEK_DAYS.map((d) => {
+          {weekDays.map((d) => {
             const active = selectedIso === d.iso;
+            const isToday = d.iso === today;
+            const dayTaskCount = tasks.filter(
+              (t) => t.dueDate === d.iso && !t.completed && !t.dismissed
+            ).length;
             return (
               <button
                 key={d.iso}
                 type="button"
                 onClick={() => setSelectedIso(active ? 'all' : d.iso)}
-                className="flex flex-col items-center gap-1.5 py-2 rounded-xl hover:bg-[#F3F7F3] transition-colors"
+                className="flex flex-col items-center gap-1 py-2 rounded-xl hover:bg-[#F3F7F3] transition-colors"
               >
                 <span className="text-[11px] font-medium text-[#4A5D50]">{d.day}</span>
                 <span
                   className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold font-mono tabular-nums transition-colors ${
-                    active ? 'bg-[#176437] text-white' : 'text-[#132217]'
+                    active
+                      ? 'bg-[#176437] text-white'
+                      : isToday
+                        ? 'bg-[#DCFCE7] text-[#176437] ring-1 ring-[#176437]/40'
+                        : 'text-[#132217]'
                   }`}
                 >
                   {d.num}
                 </span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    dayTaskCount > 0 ? 'bg-[#176437]' : 'bg-transparent'
+                  }`}
+                  aria-hidden="true"
+                />
               </button>
             );
           })}
@@ -170,7 +241,7 @@ export function CareCalendarView({
           <div>
             <label className="block text-xs font-medium text-[#4A5D50] mb-1">Plant</label>
             <select
-              value={newPlantId}
+              value={effectivePlantId}
               onChange={(e) => setNewPlantId(e.target.value)}
               className="w-full px-2.5 py-2 text-xs border border-[#D5DFD5] rounded-xl bg-white"
             >
@@ -332,7 +403,10 @@ export function VirtualGardenView({
   spaces,
   userPlants,
   journal,
+  weather = null,
   onUpdatePlantStatus,
+  onWaterPlantToday,
+  onDeletePlant,
   onAddJournalEntry,
   onOpenPlant,
   onNavigateDiscover,
@@ -340,7 +414,10 @@ export function VirtualGardenView({
   spaces: GardenSpace[];
   userPlants: UserPlant[];
   journal: JournalEntry[];
+  weather?: WeatherContext | null;
   onUpdatePlantStatus: (userPlantId: string, status: PlantStatus) => void;
+  onWaterPlantToday?: (userPlantId: string) => void;
+  onDeletePlant?: (userPlantId: string) => void;
   onAddJournalEntry: (entry: JournalEntry) => void;
   onOpenPlant: (plant: PlantRecord) => void;
   onNavigateDiscover: () => void;
@@ -352,6 +429,15 @@ export function VirtualGardenView({
   const [note, setNote] = useState('');
   const [photoUrl, setPhotoUrl] = useState<string | undefined>(undefined);
   const [copiedSnapshot, setCopiedSnapshot] = useState(false);
+  const [wateredPlantId, setWateredPlantId] = useState<string | null>(null);
+
+  const dailyBriefingMap = new Map(
+    generateDailyGardenBriefing(userPlants, spaces, weather).map((b) => [b.userPlant.id, b])
+  );
+
+  const effectiveJournalPlantId = userPlants.some((p) => p.id === journalPlantId)
+    ? journalPlantId
+    : (userPlants[0]?.id ?? '');
 
   const activePlants = userPlants.filter((p) => p.status !== 'removed');
   const healthyCount = activePlants.filter((p) => p.status === 'healthy').length;
@@ -372,13 +458,13 @@ export function VirtualGardenView({
   };
 
   const handleLogJournal = () => {
-    if (!note.trim() || !journalPlantId) return;
-    const up = userPlants.find((p) => p.id === journalPlantId);
+    if (!note.trim() || !effectiveJournalPlantId) return;
+    const up = userPlants.find((p) => p.id === effectiveJournalPlantId);
     onAddJournalEntry({
       id: `j-${Date.now()}`,
-      userPlantId: journalPlantId,
+      userPlantId: effectiveJournalPlantId,
       plantNickname: up?.nickname ?? 'Plant',
-      date: new Date().toISOString().slice(0, 10),
+      date: todayIso(),
       eventType,
       note: note.trim(),
       photoDataUrl: photoUrl,
@@ -508,41 +594,70 @@ export function VirtualGardenView({
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {visiblePlants.map((up) => {
-              const species = VERIFIED_PLANTS.find((p) => p.id === up.plantId);
+              const species = VERIFIED_PLANTS.find((p) => p.id === up.plantId) ?? up.customSpecies;
               const space = spaces.find((s) => s.id === up.spaceId);
+              const brief = dailyBriefingMap.get(up.id);
+              const justWatered = wateredPlantId === up.id;
 
               return (
                 <div
                   key={up.id}
-                  className="bg-white border border-[#DCE6DC] rounded-2xl p-4 flex flex-col justify-between space-y-3.5"
+                  className="bg-white border border-[#DCE6DC] rounded-2xl p-4 flex flex-col justify-between space-y-3"
                 >
                   <div className="flex gap-3.5 items-start">
-                    <div className="w-20 h-20 rounded-xl overflow-hidden border border-[#E6ECE6] shrink-0 bg-[#F4F8F4]">
+                    <div className="w-20 h-20 rounded-xl overflow-hidden border border-[#E6ECE6] shrink-0 bg-[#F4F8F4] flex items-center justify-center">
                       {species ? (
                         <PlantIllustration illustrationKey={species.illustrationKey} />
                       ) : (
-                        <Sprout className="w-6 h-6 text-[#176437] m-auto" />
+                        <Sprout className="w-6 h-6 text-[#176437]" />
                       )}
                     </div>
                     <div className="min-w-0 flex-1 space-y-1">
                       <h3 className="text-base font-semibold text-[#132217] truncate">{up.nickname}</h3>
                       <p className="text-xs text-[#4A5D50] truncate">
-                        {species?.commonName} · {space?.name}
+                        {species?.commonName.split('(')[0].trim() ?? 'Custom Species'} · {space?.name ?? 'Garden'}
                       </p>
                       <p className="text-[11px] text-[#4A5D50] font-mono tabular-nums">
-                        Added {up.dateAdded} · {up.potSize}
+                        {up.potSize} · {species ? `${species.minSunHours}–${species.maxSunHours}h sun` : `Added ${up.dateAdded}`}
                       </p>
                     </div>
                   </div>
 
-                  <p className="text-xs text-[#4A5D50] leading-relaxed">{up.notes}</p>
+                  {brief && up.status !== 'removed' && (
+                    <div className="p-2.5 rounded-xl bg-[#F4F9F3] border border-[#DCEADF] space-y-1.5 text-[11px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`font-semibold ${
+                            brief.urgency === 'action_now'
+                              ? 'text-[#DC2626]'
+                              : brief.urgency === 'check_today'
+                                ? 'text-[#B45309]'
+                                : brief.urgency === 'rain_skip'
+                                  ? 'text-[#0284C7]'
+                                  : 'text-[#176437]'
+                          }`}
+                        >
+                          {brief.headline}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-[#DCEADF] rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#176437] rounded-full transition-all"
+                          style={{ width: `${brief.hydrationMeterPct}%` }}
+                        />
+                      </div>
+                      <p className="text-[#4A5D50] truncate">{brief.moistureLimitTip}</p>
+                    </div>
+                  )}
 
-                  <div className="pt-3 border-t border-[#E8EFE8] flex items-center justify-between gap-2">
+                  <p className="text-xs text-[#4A5D50] leading-relaxed line-clamp-2">{up.notes}</p>
+
+                  <div className="pt-3 border-t border-[#E8EFE8] flex flex-wrap items-center justify-between gap-2">
                     <select
                       aria-label={`Status for ${up.nickname}`}
                       value={up.status}
                       onChange={(e) => onUpdatePlantStatus(up.id, e.target.value as PlantStatus)}
-                      className={`px-2.5 py-1.5 text-xs font-semibold rounded-xl border bg-white ${
+                      className={`px-2 py-1.5 text-xs font-semibold rounded-xl border bg-white ${
                         up.status === 'healthy'
                           ? 'border-[#BBF7D0] text-[#176437]'
                           : up.status === 'needs_attention'
@@ -556,15 +671,41 @@ export function VirtualGardenView({
                       <option value="removed">Removed / Replaced</option>
                     </select>
 
-                    {species && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenPlant(species)}
-                        className="text-xs font-semibold text-[#176437] hover:underline"
-                      >
-                        Care Guide
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {onWaterPlantToday && up.status !== 'removed' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onWaterPlantToday(up.id);
+                            setWateredPlantId(up.id);
+                            setTimeout(() => setWateredPlantId(null), 1800);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#176437] hover:bg-[#12512C] rounded-lg whitespace-nowrap"
+                        >
+                          <Droplets className="w-3 h-3" />
+                          {justWatered ? 'Logged!' : 'Watered'}
+                        </button>
+                      )}
+                      {species && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenPlant(species)}
+                          className="text-xs font-semibold text-[#176437] hover:underline whitespace-nowrap"
+                        >
+                          Blueprint
+                        </button>
+                      )}
+                      {onDeletePlant && (
+                        <button
+                          type="button"
+                          onClick={() => onDeletePlant(up.id)}
+                          aria-label={`Remove ${up.nickname}`}
+                          className="p-1.5 text-[#6B7D70] hover:text-[#B91C1C] rounded-lg"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -583,7 +724,7 @@ export function VirtualGardenView({
               <div>
                 <label className="block text-xs font-medium text-[#4A5D50] mb-1">Plant</label>
                 <select
-                  value={journalPlantId}
+                  value={effectiveJournalPlantId}
                   onChange={(e) => setJournalPlantId(e.target.value)}
                   className="w-full px-2.5 py-2 text-xs border border-[#D5DFD5] rounded-xl bg-white"
                 >

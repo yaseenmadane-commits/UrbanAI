@@ -64,9 +64,33 @@ export function GovDossierModal({
     return 'ornamental';
   };
 
+  const inferWaterIntervalDays = (waterText?: string): { interval: number; level: PlantRecord['waterNeed'] } => {
+    const t = (waterText ?? '').toLowerCase();
+    if (t.includes('daily') || t.includes('moist') || t.includes('frequent')) {
+      return { interval: 1, level: 'high' };
+    }
+    if (t.includes('drought') || t.includes('dry') || t.includes('week') || t.includes('succulent')) {
+      return { interval: 6, level: 'low' };
+    }
+    return { interval: 3, level: 'moderate' };
+  };
+
+  const inferSunHours = (sunText?: string): { min: number; max: number } => {
+    const t = (sunText ?? '').toLowerCase();
+    if (t.includes('shade') || t.includes('indirect') || t.includes('indoor')) {
+      return { min: 1, max: 3 };
+    }
+    if (t.includes('partial')) {
+      return { min: 3, max: 5 };
+    }
+    return { min: 5, max: 8 };
+  };
+
   const handleSave = () => {
     if (!d || !onAddPlantFromDossier || !selectedSpaceId) return;
     const cat = inferCategory(d.category);
+    const waterMeta = inferWaterIntervalDays(d.waterAndIrrigation);
+    const sunMeta = inferSunHours(d.sunlightGuidance);
     const illKey: PlantRecord['illustrationKey'] =
       cat === 'fruit'
         ? 'generic_fruit'
@@ -87,14 +111,14 @@ export function GovDossierModal({
       category: cat,
       shortSummary: d.summary,
       suitableSpaces: ['balcony', 'terrace', 'garden'],
-      sunlight: ['full_sun', 'partial_sun'],
-      sunlightHoursText: d.sunlightGuidance || 'Verify on official portal',
-      minSunHours: 3,
-      maxSunHours: 8,
-      waterNeed: 'moderate',
+      sunlight: sunMeta.min >= 5 ? ['full_sun'] : sunMeta.min >= 3 ? ['partial_sun'] : ['bright_indirect'],
+      sunlightHoursText: d.sunlightGuidance || `${sunMeta.min}–${sunMeta.max} hrs natural light`,
+      minSunHours: sunMeta.min,
+      maxSunHours: sunMeta.max,
+      waterNeed: waterMeta.level,
       maintenance: 'moderate',
       seasons: ['year_round'],
-      potSizeInches: d.potSizeAndSpacing || 'Check official spacing guidance',
+      potSizeInches: d.potSizeAndSpacing || '10–14 inch container (check root depth)',
       soilMix: d.soilAndPh || 'Well-draining compost blend',
       drainageCaution: 'Ensure unobstructed drainage holes.',
       matureSpreadCm: 60,
@@ -103,7 +127,7 @@ export function GovDossierModal({
       feedingGuidance: d.feedingSchedule || 'Light organic compost as recommended.',
       pruningGuidance: d.pruningAndHarvest || 'Prune dead foliage neatly.',
       propagation: d.propagation || 'See official guide.',
-      defaultWaterIntervalDays: 3,
+      defaultWaterIntervalDays: waterMeta.interval,
       benefits: { practical: d.usesAndBenefits },
       pollinatorFriendly: true,
       petSafe: true,
@@ -261,6 +285,28 @@ export function GovDossierModal({
           </div>
         ) : d ? (
           <div className="space-y-5 text-sm">
+            {/* At-a-glance Soil, Sunlight & Water Limit Specs */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="p-3 rounded-xl bg-[var(--plant-surface-tint)] border border-[var(--plant-border-soft)]">
+                <p className="text-[11px] font-semibold text-[var(--plant-primary)]">Soil & pH</p>
+                <p className="text-[var(--plant-ink)] mt-0.5 line-clamp-2">
+                  {d.soilAndPh || 'Well-draining compost blend'}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--plant-surface-tint)] border border-[var(--plant-border-soft)]">
+                <p className="text-[11px] font-semibold text-[#B45309]">Sunlight Target</p>
+                <p className="text-[var(--plant-ink)] mt-0.5 line-clamp-2">
+                  {d.sunlightGuidance || d.climateAndSeason || 'Verify sunlight requirements'}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--plant-surface-tint)] border border-[var(--plant-border-soft)]">
+                <p className="text-[11px] font-semibold text-[#0284C7]">Water Limit</p>
+                <p className="text-[var(--plant-ink)] mt-0.5 line-clamp-2">
+                  {d.waterAndIrrigation || 'Check soil dryness before watering'}
+                </p>
+              </div>
+            </div>
+
             <p className="text-[var(--plant-ink)] leading-relaxed">{d.summary}</p>
 
             {d.recommendedVarieties && d.recommendedVarieties.length > 0 && (
@@ -413,7 +459,7 @@ export function GovDossierModal({
                   className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[var(--plant-primary)] hover:bg-[var(--plant-primary-hover)] rounded-xl whitespace-nowrap"
                 >
                   {saved ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                  {saved ? 'Added to My Garden' : 'Add to My Garden'}
+                  {saved ? 'Added + Daily Updates Set!' : 'Start Growing + Daily Plan'}
                 </button>
               </div>
             )}

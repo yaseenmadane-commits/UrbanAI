@@ -1,11 +1,28 @@
 import type {
   CareTask,
   GardenSpace,
+  IndianSeason,
   JournalEntry,
   UserPlant,
   UserProfile,
 } from '../types/urbanroot';
 import { VERIFIED_PLANTS } from '../data/plants';
+
+export function todayIso(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getCurrentIndianSeason(): IndianSeason {
+  const month = new Date().getMonth() + 1; // 1-12
+  if (month >= 3 && month <= 5) return 'summer';
+  if (month >= 6 && month <= 9) return 'monsoon';
+  return 'winter';
+}
 
 export interface GreenScoreBreakdown {
   total: number;
@@ -27,7 +44,7 @@ export function calculateGreenScore(
   const uniqueSpecies = new Set(activePlants.map((p) => p.plantId));
   const categories = new Set(
     activePlants
-      .map((p) => VERIFIED_PLANTS.find((vp) => vp.id === p.plantId)?.category)
+      .map((p) => (VERIFIED_PLANTS.find((vp) => vp.id === p.plantId) ?? p.customSpecies)?.category)
       .filter(Boolean)
   );
   const diversityScore = Math.min(25, uniqueSpecies.size * 3 + categories.size * 4);
@@ -68,7 +85,7 @@ export function calculateGreenScore(
 }
 
 export const DEFAULT_PROFILE: UserProfile = {
-  name: 'Yaseen',
+  name: 'Urban Grower',
   city: 'Bengaluru',
   region: 'Karnataka',
   experience: 'beginner',
@@ -78,6 +95,7 @@ export const DEFAULT_PROFILE: UserProfile = {
   language: 'en',
   weatherAlertsEnabled: true,
   quietHours: '9:30 PM – 7:00 AM',
+  plantTheme: 'canopy',
 };
 
 export const DEFAULT_SPACES: GardenSpace[] = [
@@ -158,66 +176,66 @@ export const DEFAULT_USER_PLANTS: UserPlant[] = [
     plantId: 'tulsi',
     nickname: 'Balcony Tulsi',
     spaceId: 'sp-balcony',
-    dateAdded: '2026-09-10',
+    dateAdded: todayIso(-45),
     status: 'healthy',
     potSize: '10-inch terracotta',
     notes: 'Pinching flower spikes weekly; lush new leaf growth.',
-    lastWatered: '2026-12-06',
+    lastWatered: todayIso(-1),
   },
   {
     id: 'up-2',
     plantId: 'periwinkle',
     nickname: 'Pink Sadabahar',
     spaceId: 'sp-balcony',
-    dateAdded: '2026-09-18',
+    dateAdded: todayIso(-38),
     status: 'healthy',
     potSize: '8-inch railing planter',
     notes: 'Blooming steadily in morning sun.',
-    lastWatered: '2026-12-05',
+    lastWatered: todayIso(-2),
   },
   {
     id: 'up-3',
     plantId: 'mint',
     nickname: 'Kitchen Pudina Box',
     spaceId: 'sp-balcony',
-    dateAdded: '2026-10-02',
+    dateAdded: todayIso(-30),
     status: 'healthy',
     potSize: '12-inch trough',
     notes: 'Propagated from fresh kitchen stems; harvested twice.',
-    lastWatered: '2026-12-06',
+    lastWatered: todayIso(-1),
   },
   {
     id: 'up-4',
     plantId: 'money_plant',
     nickname: 'Trailing Pothos',
     spaceId: 'sp-balcony',
-    dateAdded: '2026-10-14',
+    dateAdded: todayIso(-24),
     status: 'healthy',
     potSize: '8-inch hanging basket',
     notes: 'Variegated leaves holding colour in bright shade.',
-    lastWatered: '2026-12-03',
+    lastWatered: todayIso(-4),
   },
   {
     id: 'up-5',
     plantId: 'aloe_vera',
     nickname: 'Window Aloe',
     spaceId: 'sp-window',
-    dateAdded: '2026-10-22',
+    dateAdded: todayIso(-18),
     status: 'needs_attention',
     potSize: '8-inch terracotta',
     notes: 'Lower tip slightly soft — checking soil dryness before watering again.',
-    lastWatered: '2026-12-01',
+    lastWatered: todayIso(-6),
   },
   {
     id: 'up-6',
     plantId: 'snake_plant',
     nickname: 'Corner Sansevieria',
     spaceId: 'sp-window',
-    dateAdded: '2026-11-01',
+    dateAdded: todayIso(-14),
     status: 'healthy',
     potSize: '8-inch ceramic',
     notes: 'Steady upright growth; watered every 12 days.',
-    lastWatered: '2026-11-29',
+    lastWatered: todayIso(-8),
   },
 ];
 
@@ -229,9 +247,9 @@ export const DEFAULT_CARE_TASKS: CareTask[] = [
     spaceName: 'East Balcony',
     title: 'Check topsoil moisture & pinch any early flower spikes',
     type: 'water',
-    dueDate: '2026-12-07',
+    dueDate: todayIso(0),
     completed: false,
-    reason: 'Last watered yesterday; morning sun dries 10-inch terracotta within 24–48 hrs.',
+    reason: 'Morning sun dries 10-inch terracotta within 24–48 hrs.',
     conditionCheckPrompt: 'Water only if top 2–3 cm of soil feels dry to the touch.',
   },
   {
@@ -241,7 +259,7 @@ export const DEFAULT_CARE_TASKS: CareTask[] = [
     spaceName: 'East Balcony',
     title: 'Check moisture & snip top 2 leaf pairs for kitchen use',
     type: 'prune',
-    dueDate: '2026-12-07',
+    dueDate: todayIso(0),
     completed: true,
     reason: 'Shallow trough dries faster than deep pots; regular tip pruning keeps foliage bushy.',
     conditionCheckPrompt: 'Ensure cocopeat mix is evenly moist, not soggy.',
@@ -253,7 +271,7 @@ export const DEFAULT_CARE_TASKS: CareTask[] = [
     spaceName: 'Living Room Window Corner',
     title: 'Inspect lower leaf softness & verify drainage tray is dry',
     type: 'check',
-    dueDate: '2026-12-07',
+    dueDate: todayIso(0),
     completed: false,
     reason: 'Status flagged Needs Attention; succulents indoors need dry intervals between waterings.',
     conditionCheckPrompt: 'Skip watering unless the entire pot feels light and dry 5 cm deep.',
@@ -265,9 +283,9 @@ export const DEFAULT_CARE_TASKS: CareTask[] = [
     spaceName: 'East Balcony',
     title: 'Add 2 tbsp vermicompost top-dressing',
     type: 'feed',
-    dueDate: '2026-12-09',
+    dueDate: todayIso(2),
     completed: false,
-    reason: 'Monthly light organic feed supports steady winter blooming.',
+    reason: 'Monthly light organic feed supports steady blooming.',
     conditionCheckPrompt: 'Loosen top 1 cm of soil gently before adding compost.',
   },
 ];
@@ -277,7 +295,7 @@ export const DEFAULT_JOURNAL: JournalEntry[] = [
     id: 'j-1',
     userPlantId: 'up-1',
     plantNickname: 'Balcony Tulsi',
-    date: '2026-12-04',
+    date: todayIso(-2),
     eventType: 'care',
     note: 'Pinched 4 manjari flower tips and loosened topsoil; new side shoots visible along main stem.',
   },
@@ -285,7 +303,7 @@ export const DEFAULT_JOURNAL: JournalEntry[] = [
     id: 'j-2',
     userPlantId: 'up-3',
     plantNickname: 'Kitchen Pudina Box',
-    date: '2026-12-01',
+    date: todayIso(-5),
     eventType: 'milestone',
     note: 'Second fresh harvest for chutney — stems thicker after moving to morning sun shelf.',
   },
@@ -293,7 +311,7 @@ export const DEFAULT_JOURNAL: JournalEntry[] = [
     id: 'j-3',
     userPlantId: 'up-5',
     plantNickname: 'Window Aloe',
-    date: '2026-11-28',
+    date: todayIso(-9),
     eventType: 'issue',
     note: 'Noticed mild yellowing on one outer tip; moved closer to window for brighter indirect light and paused watering.',
   },

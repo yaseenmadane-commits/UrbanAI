@@ -30,6 +30,7 @@ import type {
   WeatherContext,
 } from './types/urbanroot';
 import { INITIAL_COMMUNITY_POSTS } from './data/nurseriesAndLearn';
+import { VERIFIED_PLANTS } from './data/plants';
 import { TRANSLATIONS } from './data/translations';
 import {
   DEFAULT_CARE_TASKS,
@@ -37,6 +38,7 @@ import {
   DEFAULT_PROFILE,
   DEFAULT_SPACES,
   DEFAULT_USER_PLANTS,
+  todayIso,
 } from './utils/gardenStore';
 import { DashboardView, type AppSection } from './components/DashboardView';
 import { DiscoverView } from './components/DiscoverView';
@@ -69,7 +71,25 @@ function loadInitialState(): PersistedState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      return JSON.parse(raw) as PersistedState;
+      const parsed = JSON.parse(raw) as Partial<PersistedState>;
+      const rawName = typeof parsed.profile?.name === 'string' ? parsed.profile.name.trim() : '';
+      const legacyDefault = atob('eWFzZWVu');
+      const sanitizedName = rawName.toLowerCase() === legacyDefault ? DEFAULT_PROFILE.name : rawName;
+      return {
+        profile: {
+          ...DEFAULT_PROFILE,
+          ...(parsed.profile ?? {}),
+          name: sanitizedName || DEFAULT_PROFILE.name,
+        },
+        spaces: Array.isArray(parsed.spaces) && parsed.spaces.length > 0 ? parsed.spaces : DEFAULT_SPACES,
+        userPlants: Array.isArray(parsed.userPlants) ? parsed.userPlants : DEFAULT_USER_PLANTS,
+        tasks: Array.isArray(parsed.tasks) ? parsed.tasks : DEFAULT_CARE_TASKS,
+        journal: Array.isArray(parsed.journal) ? parsed.journal : DEFAULT_JOURNAL,
+        communityPosts:
+          Array.isArray(parsed.communityPosts) && parsed.communityPosts.length > 0
+            ? parsed.communityPosts
+            : INITIAL_COMMUNITY_POSTS,
+      };
     }
   } catch {
     // Fallback to defaults if storage unavailable
@@ -171,39 +191,110 @@ export default function App() {
     nickname: string,
     potSize: string
   ) => {
-    const newUserPlantId = `up-${Date.now()}`;
+    const nowMs = Date.now();
+    const newUserPlantId = `up-${nowMs}`;
     const spaceName = state.spaces.find((s) => s.id === spaceId)?.name ?? 'My Garden';
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
+    const interval = Math.max(1, plant.defaultWaterIntervalDays || 2);
+
+    const isCurated = VERIFIED_PLANTS.some((vp) => vp.id === plant.id);
 
     const nextPlant: UserPlant = {
       id: newUserPlantId,
       plantId: plant.id,
+      customSpecies: isCurated ? undefined : plant,
       nickname,
       spaceId,
       dateAdded: today,
+      lastWatered: today,
       status: 'healthy',
       potSize,
-      notes: `Added from verified catalog (${plant.sourceName}).`,
+      notes: `Planting blueprint active (${plant.soilMix} · ${plant.sunlightHoursText}).`,
     };
 
-    const starterTask: CareTask = {
-      id: `t-${Date.now()}`,
+    const starterCheckTask: CareTask = {
+      id: `t-${nowMs}-1`,
       userPlantId: newUserPlantId,
       plantName: nickname,
       spaceName,
-      title: `First moisture & drainage check for ${nickname}`,
+      title: `Day 1 potting & drainage settle check for ${nickname}`,
       type: 'check',
       dueDate: today,
       completed: false,
-      reason: `Newly placed in ${spaceName}; verify drainage and light exposure.`,
+      reason: `Placed in ${spaceName} (${potSize}); verify unobstructed drainage holes & ${plant.minSunHours}–${plant.maxSunHours}h light.`,
+      conditionCheckPrompt: plant.drainageCaution || plant.wateringGuidance,
+    };
+
+    const firstWaterTask: CareTask = {
+      id: `t-${nowMs}-2`,
+      userPlantId: newUserPlantId,
+      plantName: nickname,
+      spaceName,
+      title: `Topsoil dry check & water limit check (${nickname})`,
+      type: 'water',
+      dueDate: todayIso(interval),
+      completed: false,
+      reason: `Scheduled water-limit interval is every ${interval} day(s).`,
       conditionCheckPrompt: plant.wateringGuidance,
+    };
+
+    const firstFeedTask: CareTask = {
+      id: `t-${nowMs}-3`,
+      userPlantId: newUserPlantId,
+      plantName: nickname,
+      spaceName,
+      title: `First organic feed / top-dress for ${nickname}`,
+      type: 'feed',
+      dueDate: todayIso(14),
+      completed: false,
+      reason: `Two-week acclimation complete; support steady foliage & bloom.`,
+      conditionCheckPrompt: plant.feedingGuidance,
+    };
+
+    const starterJournal: JournalEntry = {
+      id: `j-${nowMs}`,
+      userPlantId: newUserPlantId,
+      plantNickname: nickname,
+      date: today,
+      eventType: 'milestone',
+      note: `Started planting blueprint in ${spaceName} (${potSize}). Soil: ${plant.soilMix}.`,
     };
 
     setState((prev) => ({
       ...prev,
       userPlants: [nextPlant, ...prev.userPlants],
-      tasks: [starterTask, ...prev.tasks],
+      tasks: [starterCheckTask, firstWaterTask, firstFeedTask, ...prev.tasks],
+      journal: [starterJournal, ...prev.journal],
     }));
+  };
+
+  const handleWaterPlantToday = (userPlantId: string) => {
+    const today = todayIso();
+    setState((prev) => {
+      const targetPlant = prev.userPlants.find((p) => p.id === userPlantId);
+      if (!targetPlant) return prev;
+      const newEntry: JournalEntry = {
+        id: `j-w-${Date.now()}`,
+        userPlantId,
+        plantNickname: targetPlant.nickname,
+        date: today,
+        eventType: 'care',
+        note: `Logged daily watering & soil dryness check for ${targetPlant.nickname}.`,
+      };
+
+      return {
+        ...prev,
+        userPlants: prev.userPlants.map((p) =>
+          p.id === userPlantId ? { ...p, lastWatered: today } : p
+        ),
+        tasks: prev.tasks.map((tk) =>
+          tk.userPlantId === userPlantId && !tk.completed && tk.type === 'water' && tk.dueDate <= today
+            ? { ...tk, completed: true }
+            : tk
+        ),
+        journal: [newEntry, ...prev.journal],
+      };
+    });
   };
 
   const handleCompleteTask = (taskId: string) => {
@@ -248,10 +339,29 @@ export default function App() {
     }));
   };
 
+  const handleDeleteSpace = (spaceId: string) => {
+    setState((prev) => {
+      if (prev.spaces.length <= 1) return prev;
+      const remaining = prev.spaces.filter((s) => s.id !== spaceId);
+      if (activeSpaceId === spaceId && remaining[0]) {
+        setActiveSpaceId(remaining[0].id);
+      }
+      return { ...prev, spaces: remaining };
+    });
+  };
+
   const handleUpdatePlantStatus = (userPlantId: string, status: PlantStatus) => {
     setState((prev) => ({
       ...prev,
       userPlants: prev.userPlants.map((p) => (p.id === userPlantId ? { ...p, status } : p)),
+    }));
+  };
+
+  const handleDeleteUserPlant = (userPlantId: string) => {
+    setState((prev) => ({
+      ...prev,
+      userPlants: prev.userPlants.filter((p) => p.id !== userPlantId),
+      tasks: prev.tasks.filter((t) => t.userPlantId !== userPlantId),
     }));
   };
 
@@ -467,6 +577,8 @@ export default function App() {
                 setActiveStarterKit(kit);
                 setActiveSection('recommender');
               }}
+              onOpenPlant={setSelectedPlant}
+              onWaterPlantToday={handleWaterPlantToday}
               onCompleteTask={handleCompleteTask}
               onPostponeTask={handlePostponeTask}
               onDismissTask={handleDismissTask}
@@ -475,6 +587,7 @@ export default function App() {
 
           {activeSection === 'discover' && (
             <DiscoverView
+              profile={state.profile}
               spaces={state.spaces}
               activeSpaceId={activeSpaceId}
               onSelectSpace={setActiveSpaceId}
@@ -494,6 +607,8 @@ export default function App() {
               spaces={state.spaces}
               city={state.profile.city}
               language={state.profile.language}
+              maintenanceMinutesDefault={state.profile.maintenanceMinutesPerWeek}
+              hasPetsDefault={state.profile.hasPetsOrChildren}
               activeStarterKit={activeStarterKit}
               onOpenPlant={setSelectedPlant}
             />
@@ -505,6 +620,7 @@ export default function App() {
               language={state.profile.language}
               onAddSpace={handleAddSpace}
               onUpdateSpace={handleUpdateSpace}
+              onDeleteSpace={handleDeleteSpace}
             />
           )}
 
@@ -540,7 +656,10 @@ export default function App() {
               spaces={state.spaces}
               userPlants={state.userPlants}
               journal={state.journal}
+              weather={weather}
               onUpdatePlantStatus={handleUpdatePlantStatus}
+              onWaterPlantToday={handleWaterPlantToday}
+              onDeletePlant={handleDeleteUserPlant}
               onAddJournalEntry={handleAddJournalEntry}
               onOpenPlant={setSelectedPlant}
               onNavigateDiscover={() => setActiveSection('discover')}
@@ -556,7 +675,7 @@ export default function App() {
             />
           )}
 
-          {activeSection === 'learn' && <LearnView />}
+          {activeSection === 'learn' && <LearnView language={state.profile.language} />}
 
           {activeSection === 'settings' && (
             <SettingsView
@@ -600,6 +719,8 @@ export default function App() {
           plant={selectedPlant}
           spaces={state.spaces}
           activeSpaceId={activeSpaceId}
+          profile={state.profile}
+          weather={weather}
           onClose={() => setSelectedPlant(null)}
           onAddToGarden={handleAddPlantToGarden}
           isCompared={compareIds.includes(selectedPlant.id)}

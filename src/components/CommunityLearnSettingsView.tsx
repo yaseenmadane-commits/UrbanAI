@@ -305,7 +305,7 @@ const QUICK_GOV_QUERIES = [
   'TNAU coriander container sowing season',
 ];
 
-export function LearnView() {
+export function LearnView({ language = 'en' }: { language?: LanguageCode }) {
   const [cat, setCat] = useState<'All' | 'Beginner Guide' | 'Seasonal Checklist' | 'Glossary'>('All');
   const [govQuery, setGovQuery] = useState('');
   const [govLoading, setGovLoading] = useState(false);
@@ -324,7 +324,7 @@ export function LearnView() {
       const res = await fetch('/api/ai/gov-verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: q }),
+        body: JSON.stringify({ query: q, language }),
       });
       const data = (await res.json()) as GovVerifyResult & { error?: string };
       if (!res.ok) {
@@ -505,6 +505,34 @@ export function LearnView() {
   );
 }
 
+const CITY_REGIONS: Array<{ city: string; region: string }> = [
+  { city: 'Bengaluru', region: 'Karnataka' },
+  { city: 'Mysuru', region: 'Karnataka' },
+  { city: 'Mangaluru', region: 'Karnataka' },
+  { city: 'Pune', region: 'Maharashtra' },
+  { city: 'Mumbai', region: 'Maharashtra' },
+  { city: 'Nagpur', region: 'Maharashtra' },
+  { city: 'Chennai', region: 'Tamil Nadu' },
+  { city: 'Coimbatore', region: 'Tamil Nadu' },
+  { city: 'Madurai', region: 'Tamil Nadu' },
+  { city: 'Hyderabad', region: 'Telangana' },
+  { city: 'Visakhapatnam', region: 'Andhra Pradesh' },
+  { city: 'Kochi', region: 'Kerala' },
+  { city: 'Thiruvananthapuram', region: 'Kerala' },
+  { city: 'Delhi NCR', region: 'Delhi NCR' },
+  { city: 'Jaipur', region: 'Rajasthan' },
+  { city: 'Ahmedabad', region: 'Gujarat' },
+  { city: 'Surat', region: 'Gujarat' },
+  { city: 'Lucknow', region: 'Uttar Pradesh' },
+  { city: 'Chandigarh', region: 'Chandigarh' },
+  { city: 'Bhopal', region: 'Madhya Pradesh' },
+  { city: 'Indore', region: 'Madhya Pradesh' },
+  { city: 'Kolkata', region: 'West Bengal' },
+  { city: 'Bhubaneswar', region: 'Odisha' },
+  { city: 'Guwahati', region: 'Assam' },
+  { city: 'Patna', region: 'Bihar' },
+];
+
 export function SettingsView({
   profile,
   onUpdateProfile,
@@ -517,7 +545,12 @@ export function SettingsView({
   const [savedNotice, setSavedNotice] = useState(false);
 
   const handleField = <K extends keyof UserProfile>(key: K, value: UserProfile[K]) => {
-    onUpdateProfile({ ...profile, [key]: value });
+    const next: UserProfile = { ...profile, [key]: value };
+    if (key === 'city') {
+      const matched = CITY_REGIONS.find((c) => c.city === value);
+      if (matched) next.region = matched.region;
+    }
+    onUpdateProfile(next);
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 1800);
   };
@@ -537,29 +570,27 @@ export function SettingsView({
       <div className="bg-white border border-[#DCE6DC] rounded-2xl p-6 space-y-5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium text-[#4A5D50] mb-1">Your Name</label>
+            <label className="block text-xs font-medium text-[#4A5D50] mb-1">Display Name</label>
             <input
               type="text"
               value={profile.name}
               onChange={(e) => handleField('name', e.target.value)}
+              placeholder="e.g., Urban Grower (optional)"
               className="w-full px-3 py-2 text-sm border border-[#D5DFD5] rounded-xl"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#4A5D50] mb-1">City / Pilot Region</label>
+            <label className="block text-xs font-medium text-[#4A5D50] mb-1">City / Region</label>
             <select
               value={profile.city}
               onChange={(e) => handleField('city', e.target.value)}
               className="w-full px-3 py-2 text-sm border border-[#D5DFD5] rounded-xl bg-white"
             >
-              <option value="Bengaluru">Bengaluru (Karnataka)</option>
-              <option value="Mysuru">Mysuru (Karnataka)</option>
-              <option value="Pune">Pune (Maharashtra)</option>
-              <option value="Mumbai">Mumbai (Maharashtra)</option>
-              <option value="Chennai">Chennai (Tamil Nadu)</option>
-              <option value="Hyderabad">Hyderabad (Telangana)</option>
-              <option value="Delhi NCR">Delhi NCR</option>
-              <option value="Kolkata">Kolkata (West Bengal)</option>
+              {CITY_REGIONS.map((item) => (
+                <option key={item.city} value={item.city}>
+                  {item.city} ({item.region})
+                </option>
+              ))}
             </select>
           </div>
 
@@ -676,7 +707,7 @@ export function SettingsView({
             onClick={onResetAllData}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border border-[#E5C5C5] text-[#991B1B] hover:bg-[#FEF2F2] rounded-xl whitespace-nowrap shrink-0"
           >
-            <RotateCcw className="w-3.5 h-3.5" /> Reset Demo Garden Data
+            <RotateCcw className="w-3.5 h-3.5" /> Reset Garden Data
           </button>
         </div>
       </div>
