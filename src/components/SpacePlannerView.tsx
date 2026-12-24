@@ -22,6 +22,7 @@ import type {
   WaterAccess,
 } from '../types/urbanroot';
 import { VERIFIED_PLANTS } from '../data/plants';
+import { safeFetchJson } from '../utils/apiClient';
 import { PlantIllustration } from './PlantIllustration';
 import { BalconyHeroIllustration } from './BalconyHeroBanner';
 
@@ -161,7 +162,7 @@ export function SpacePlannerView({
     setAiLoading(true);
     setAiError(null);
     try {
-      const res = await fetch('/api/ai/analyze-space', {
+      const res = await safeFetchJson<AiSpacePlan>('/api/ai/analyze-space', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -177,9 +178,8 @@ export function SpacePlannerView({
           language,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Unable to analyze space.');
-      setAiPlan(data as AiSpacePlan);
+      if (!res.ok || !res.data) throw new Error(res.error || 'Unable to analyze space.');
+      setAiPlan(res.data);
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'Space analysis failed.');
     } finally {

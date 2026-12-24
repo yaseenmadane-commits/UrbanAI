@@ -19,6 +19,7 @@ import type {
 } from '../types/urbanroot';
 import { VERIFIED_PLANTS } from '../data/plants';
 import { DOCTOR_SCENARIOS, PLANT_ID_SCENARIOS } from '../data/genzPacks';
+import { safeFetchJson } from '../utils/apiClient';
 import { PlantIllustration } from './PlantIllustration';
 
 interface IdentifyResult {
@@ -85,7 +86,7 @@ export function IdentifyPlantView({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/ai/identify', {
+      const res = await safeFetchJson<IdentifyResult>('/api/ai/identify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -100,9 +101,8 @@ export function IdentifyPlantView({
           language,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Identification failed.');
-      setResult(data as IdentifyResult);
+      if (!res.ok || !res.data) throw new Error(res.error || 'Identification failed.');
+      setResult(res.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to identify plant.');
     } finally {
@@ -341,7 +341,7 @@ export function PlantDoctorView({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/ai/plant-doctor', {
+      const res = await safeFetchJson<DoctorResult>('/api/ai/plant-doctor', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -358,9 +358,8 @@ export function PlantDoctorView({
           language,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Health check failed.');
-      setResult(data as DoctorResult);
+      if (!res.ok || !res.data) throw new Error(res.error || 'Health check failed.');
+      setResult(res.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to assess symptoms.');
     } finally {

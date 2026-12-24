@@ -24,6 +24,11 @@ import type {
 } from '../types/urbanroot';
 import { VERIFIED_PLANTS, evaluatePlantForSpace } from '../data/plants';
 import { getCurrentIndianSeason } from '../utils/gardenStore';
+import {
+  fetchLiveSpeciesDetail,
+  fetchLiveSpeciesSearch,
+  safeFetchJson,
+} from '../utils/apiClient';
 import { PlantIllustration } from './PlantIllustration';
 import { GovDossierModal } from './GovDossierModal';
 
@@ -125,13 +130,7 @@ export function DiscoverView({
     setRegLoading(true);
     setRegError(null);
     try {
-      const res = await fetch(
-        `/api/gov/species/search?q=${encodeURIComponent(q)}&offset=${offset}`
-      );
-      const data = (await res.json()) as GbifSearchResponse & { error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not query live GBIF species registry.');
-      }
+      const data = await fetchLiveSpeciesSearch(q, offset);
       setRegResponse(data);
     } catch (err) {
       setRegError(err instanceof Error ? err.message : 'Unable to reach GBIF registry.');
@@ -154,32 +153,68 @@ export function DiscoverView({
     setGbifDetail(null);
 
     try {
-      const detailPromise = speciesKey
-        ? fetch(`/api/gov/species/${speciesKey}/detail`)
-            .then((r) => (r.ok ? (r.json() as Promise<GbifSpeciesDetail>) : null))
-            .then((d) => {
-              if (d) setGbifDetail(d);
-            })
-            .catch(() => undefined)
-        : Promise.resolve();
-
-      const govPromise = fetch('/api/ai/gov-dossier', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          plantName,
-          scientificName,
-          language: profile.language,
+      const [detailData, govRes] = await Promise.all([
+        speciesKey ? fetchLiveSpeciesDetail(speciesKey).catch(() => null) : Promise.resolve(null),
+        safeFetchJson<GovDossierResponse>('/api/ai/gov-dossier', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            plantName,
+            scientificName,
+            language: profile.language,
+          }),
         }),
-      }).then(async (res) => {
-        const data = (await res.json()) as GovDossierResponse & { error?: string };
-        if (!res.ok) {
-          throw new Error(data.error || 'Could not compile official plant dossier.');
-        }
-        setDossierResult(data);
-      });
+      ]);
 
-      await Promise.all([detailPromise, govPromise]);
+      if (detailData) {
+        setGbifDetail(detailData);
+      }
+
+      if (govRes.ok && govRes.data) {
+        setDossierResult(govRes.data);
+      } else if (detailData) {
+        // Gracefully construct baseline global dossier from live GBIF data when AI grounding endpoint is busy/unavailable
+        const displayName = detailData.vernacularNames[0]?.split('(')[0]?.trim() || plantName;
+        setDossierResult({
+          dossier: {
+            commonName: displayName,
+            scientificName: detailData.canonicalName || scientificName || plantName,
+            family: detailData.family || 'Plantae',
+            regionalNames: detailData.vernacularNames.slice(0, 4).join(', ') || undefined,
+            summary: `Verified global botanical record from GBIF (${detailData.occurrenceCount.toLocaleString()} documented observations). Live AI agronomic dossier was temporarily unavailable (${govRes.error ?? 'service busy'}), so global taxonomy, vernacular names, distribution regions, and specimen photos are displayed below along with direct official portal search links.`,
+            climateAndSeason:
+              detailData.distributions.length > 0
+                ? `Documented regions: ${detailData.distributions.slice(0, 5).join(', ')}.`
+                : 'Verify regional Indian climate tolerance on ICAR/TNAU portals.',
+            sunlightGuidance: 'Match light levels to the plant’s native canopy layer and check container drainage.',
+            waterAndIrrigation: 'Check topsoil dryness 2–3 cm deep before watering; avoid stagnant saucers.',
+            soilAndPh: 'Use a well-draining loam, compost, and coarse sand/perlite container blend.',
+            whatIsNotConfirmed: govRes.error || 'Cultivar-level Indian container trials require live AI grounding.',
+          },
+          sources: [
+            {
+              url: detailData.gbifUrl,
+              title: `GBIF Species Record #${detailData.key}`,
+              isOfficialDomain: true,
+            },
+            {
+              url: `https://icar.org.in`,
+              title: 'ICAR — Indian Council of Agricultural Research',
+              isOfficialDomain: true,
+            },
+            {
+              url: `https://agritech.tnau.ac.in`,
+              title: 'TNAU Agritech Portal',
+              isOfficialDomain: true,
+            },
+          ],
+          fetchedAt: detailData.fetchedAt,
+          disclaimer:
+            'Displaying live GBIF global registry metadata. Re-open later for full AI-grounded ICAR/IIHR/TNAU cultivation synthesis.',
+        });
+      } else {
+        throw new Error(govRes.error || 'Could not compile official plant dossier.');
+      }
     } catch (err) {
       setDossierError(
         err instanceof Error ? err.message : 'Unable to fetch full official plant dossier.'

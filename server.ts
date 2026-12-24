@@ -1264,10 +1264,45 @@ Instructions:
     }
   });
 
+  app.get('/UrbanRoot_AI_Community_Project_Report.docx', (_req: Request, res: Response) => {
+    const filePath = path.resolve(__dirname, 'public', 'UrbanRoot_AI_Community_Project_Report.docx');
+    if (fs.existsSync(filePath)) {
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      );
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="UrbanRoot_AI_Community_Project_Report.docx"'
+      );
+      res.sendFile(filePath);
+    } else {
+      res.status(404).send('Report DOCX not found.');
+    }
+  });
+
+  app.get('/UrbanRoot_AI_Community_Project_Report.pdf', (_req: Request, res: Response) => {
+    const filePath = path.resolve(__dirname, 'public', 'UrbanRoot_AI_Community_Project_Report.pdf');
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="UrbanRoot_AI_Community_Project_Report.pdf"'
+      );
+      res.sendFile(filePath);
+    } else {
+      res.status(404).send('Report PDF not found.');
+    }
+  });
+
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
-    app.get('/{*splat}', (_req: Request, res: Response) => {
+    app.use((_req: Request, res: Response) => {
       const indexFile = path.join(distPath, 'index.html');
       if (fs.existsSync(indexFile)) {
         res.sendFile(indexFile);

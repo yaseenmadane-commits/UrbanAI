@@ -21,6 +21,7 @@ import type {
   UserProfile,
 } from '../types/urbanroot';
 import { LEARN_MODULES, NURSERY_LISTINGS } from '../data/nurseriesAndLearn';
+import { safeFetchJson } from '../utils/apiClient';
 import { BalconyHeroIllustration } from './BalconyHeroBanner';
 
 export function CommunityAndNurseryView({
@@ -321,16 +322,15 @@ export function LearnView({ language = 'en' }: { language?: LanguageCode }) {
     setGovLoading(true);
     setGovError(null);
     try {
-      const res = await fetch('/api/ai/gov-verify', {
+      const res = await safeFetchJson<GovVerifyResult>('/api/ai/gov-verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: q, language }),
       });
-      const data = (await res.json()) as GovVerifyResult & { error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not reach government lookup service.');
+      if (!res.ok || !res.data) {
+        throw new Error(res.error || 'Could not reach government lookup service.');
       }
-      setGovResult(data);
+      setGovResult(res.data);
     } catch (err) {
       setGovError(err instanceof Error ? err.message : 'Unable to fetch official references.');
     } finally {

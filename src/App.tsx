@@ -40,6 +40,7 @@ import {
   DEFAULT_USER_PLANTS,
   todayIso,
 } from './utils/gardenStore';
+import { fetchLiveWeather } from './utils/apiClient';
 import { DashboardView, type AppSection } from './components/DashboardView';
 import { DiscoverView } from './components/DiscoverView';
 import { RecommenderView } from './components/RecommenderView';
@@ -136,13 +137,12 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     setWeatherLoading(true);
-    fetch(`/api/weather?city=${encodeURIComponent(state.profile.city)}`)
-      .then((r) => r.json())
-      .then((data: WeatherContext) => {
-        if (!cancelled) setWeather(data);
+    fetchLiveWeather(state.profile.city)
+      .then((data) => {
+        if (!cancelled && data) setWeather(data);
       })
       .catch(() => {
-        // Handled cleanly by server fallback
+        // Handled cleanly by fallback
       })
       .finally(() => {
         if (!cancelled) setWeatherLoading(false);

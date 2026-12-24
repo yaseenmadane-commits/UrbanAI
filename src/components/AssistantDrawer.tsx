@@ -7,6 +7,7 @@ import type {
   UserProfile,
 } from '../types/urbanroot';
 import { VERIFIED_PLANTS } from '../data/plants';
+import { safeFetchJson } from '../utils/apiClient';
 
 interface ChatMessage {
   role: 'user' | 'assistant';
@@ -59,7 +60,7 @@ export function AssistantDrawer({
     setError(null);
 
     try {
-      const res = await fetch('/api/ai/assistant', {
+      const res = await safeFetchJson<{ answer: string }>('/api/ai/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -103,9 +104,8 @@ export function AssistantDrawer({
           language,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Assistant request failed.');
-      setMessages((prev) => [...prev, { role: 'assistant', text: data.answer }]);
+      if (!res.ok || !res.data) throw new Error(res.error || 'Assistant request failed.');
+      setMessages((prev) => [...prev, { role: 'assistant', text: res.data!.answer }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to connect to assistant.');
     } finally {

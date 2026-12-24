@@ -24,6 +24,7 @@ import type {
 } from '../types/urbanroot';
 import { VERIFIED_PLANTS, evaluatePlantForSpace } from '../data/plants';
 import { getCurrentIndianSeason } from '../utils/gardenStore';
+import { safeFetchJson } from '../utils/apiClient';
 import { PlantIllustration } from './PlantIllustration';
 
 import type { StarterKit } from '../data/genzPacks';
@@ -154,7 +155,7 @@ export function RecommenderView({
         sunlightHoursText: m.plant.sunlightHoursText,
       }));
 
-      const res = await fetch('/api/ai/recommend', {
+      const result = await safeFetchJson<AiRecommendResponse>('/api/ai/recommend', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -169,11 +170,10 @@ export function RecommenderView({
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to generate AI recommendation briefing.');
+      if (!result.ok || !result.data) {
+        throw new Error(result.error || 'Failed to generate AI recommendation briefing.');
       }
-      setAiResult(data as AiRecommendResponse);
+      setAiResult(result.data);
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'Unable to reach AI recommender.');
     } finally {

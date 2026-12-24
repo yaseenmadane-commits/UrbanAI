@@ -27,6 +27,7 @@ import type {
 } from '../types/urbanroot';
 import { evaluatePlantForSpace } from '../data/plants';
 import { getCurrentIndianSeason } from '../utils/gardenStore';
+import { fetchLiveTaxonomy, safeFetchJson } from '../utils/apiClient';
 import { buildPlantingBlueprint } from '../utils/plantBlueprint';
 import { PlantIllustration } from './PlantIllustration';
 
@@ -85,9 +86,9 @@ export function PlantDetailModal({
     setVerifyLoading(true);
     setVerifyError(null);
     try {
-      const [taxRes, govRes] = await Promise.all([
-        fetch(`/api/gov/taxonomy?name=${encodeURIComponent(plant.scientificName)}`),
-        fetch('/api/ai/gov-verify', {
+      const [taxResult, govRes] = await Promise.all([
+        fetchLiveTaxonomy(plant.scientificName).catch(() => null),
+        safeFetchJson<GovVerifyResult>('/api/ai/gov-verify', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -98,16 +99,14 @@ export function PlantDetailModal({
         }),
       ]);
 
-      if (taxRes.ok) {
-        const taxData = (await taxRes.json()) as GovTaxonomyResult;
-        setTaxonomy(taxData);
+      if (taxResult) {
+        setTaxonomy(taxResult);
       }
 
-      const govData = (await govRes.json()) as GovVerifyResult & { error?: string };
-      if (!govRes.ok) {
-        throw new Error(govData.error || 'Could not reach government verification endpoint.');
+      if (!govRes.ok || !govRes.data) {
+        throw new Error(govRes.error || 'Could not reach government verification endpoint.');
       }
-      setGovVerify(govData);
+      setGovVerify(govRes.data);
     } catch (err) {
       setVerifyError(
         err instanceof Error ? err.message : 'Unable to complete live official lookup right now.'
